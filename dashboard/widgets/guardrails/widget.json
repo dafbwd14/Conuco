@@ -1,0 +1,20 @@
+{
+ "id": "guardrails",
+ "title": "Guardrails",
+ "version": "1.0.0",
+ "page": "guardrails",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 600,
+ "data": [
+  "guardrails"
+ ],
+ "entry": "widget.js",
+ "description": "Low, Medium and High presets over the floor. The floor is always on; an admin can tighten a preset, never loosen it.",
+ "pages": [
+  "guardrails"
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "id": "ad-notes",
+ "title": "Release notes",
+ "version": "1.0.0",
+ "page": "notes",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 3600,
+ "data": [
+  "ad_backups"
+ ],
+ "entry": "widget.js",
+ "description": "What changed in each version: the running version first, older ones on click.",
+ "pages": [
+  "notes"
+ ]
+}

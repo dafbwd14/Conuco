@@ -1,0 +1,20 @@
+{
+ "id": "ad-console",
+ "title": "Console",
+ "version": "1.0.0",
+ "page": "console",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 300,
+ "data": [
+  "ad_console"
+ ],
+ "entry": "widget.js",
+ "description": "Chat with your own model. The conversation lives in the page; the dashboard logs counts, never the text.",
+ "pages": [
+  "console"
+ ]
+}

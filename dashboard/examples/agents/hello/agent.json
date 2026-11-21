@@ -1,0 +1,7 @@
+{
+ "name": "Hello agent",
+ "description": "The sample agent. It checks the kill switch, logs what it does, asks one question on the Approvals page and proposes one lesson. Copy this folder to start your own agent.",
+ "run": ["python3", "-I", "agent.py"],
+ "timeout_s": 60,
+ "version": "1.0.0"
+}

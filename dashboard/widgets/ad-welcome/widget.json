@@ -1,0 +1,23 @@
+{
+ "id": "ad-welcome",
+ "title": "Welcome",
+ "version": "1.0.0",
+ "page": "home",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "ad_onboarding",
+  "ad_models",
+  "ad_agents",
+  "ad_picks"
+ ],
+ "entry": "widget.js",
+ "description": "The setup guide on first sign-in: your admin account, a model, an agent and the guardrails, then Home. Settings, Users and sign-in opens it again.",
+ "pages": [
+  "home"
+ ]
+}

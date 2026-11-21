@@ -1,0 +1,22 @@
+{
+ "id": "scores-promotion",
+ "title": "Scores and promotion",
+ "version": "1.3.0",
+ "page": "farm",
+ "tag": "external",
+ "size": {
+  "w": 12,
+  "h": 5
+ },
+ "refresh_s": 300,
+ "data": [
+  "cards",
+  "roster",
+  "tree"
+ ],
+ "entry": "widget.js",
+ "pages": [
+  "farm",
+  "health-summary"
+ ]
+}

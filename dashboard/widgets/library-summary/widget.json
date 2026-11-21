@@ -1,0 +1,23 @@
+{
+ "id": "library-summary",
+ "title": "What the Library holds",
+ "version": "1.0.1",
+ "page": "library-summary",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 3
+ },
+ "refresh_s": 300,
+ "data": [
+  "lessons",
+  "brain_index_summary",
+  "adoption",
+  "notes"
+ ],
+ "entry": "widget.js",
+ "description": "Library summary under the Brain tree: lessons and rule breaks this week, Brain items by section, research ideas and adoptions, the running release. Each count opens its tab.",
+ "pages": [
+  "library-summary"
+ ]
+}

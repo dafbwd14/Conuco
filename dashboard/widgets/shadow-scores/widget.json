@@ -1,0 +1,20 @@
+{
+ "id": "shadow-scores",
+ "title": "Shadow mode: reveal, scores and the Taino ladder",
+ "version": "1.0.0",
+ "page": "bridge",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 7
+ },
+ "refresh_s": 120,
+ "data": [
+  "bridge"
+ ],
+ "entry": "widget.js",
+ "description": "Sealed blind copies, revealed and scored at the end of each period; promotions decided by Owner.",
+ "pages": [
+  "bridge"
+ ]
+}

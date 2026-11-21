@@ -1,0 +1,100 @@
+{
+ "name": "external-demo",
+ "view": "external",
+ "pages": {
+  "farm": [
+   {
+    "widget": "conuco-tree",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 6
+   },
+   {
+    "widget": "farm-roster",
+    "x": 0,
+    "y": 6,
+    "w": 12,
+    "h": 5
+   }
+  ],
+  "status": [
+   {
+    "widget": "scores-promotion",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 5
+   },
+   {
+    "widget": "usage-cost",
+    "x": 0,
+    "y": 5,
+    "w": 12,
+    "h": 5
+   },
+   {
+    "widget": "training",
+    "x": 0,
+    "y": 10,
+    "w": 6,
+    "h": 4
+   },
+   {
+    "widget": "backup-recovery",
+    "x": 6,
+    "y": 10,
+    "w": 6,
+    "h": 3
+   },
+   {
+    "widget": "incident-timeline",
+    "x": 0,
+    "y": 14,
+    "w": 6,
+    "h": 5
+   }
+  ],
+  "lessons": [
+   {
+    "widget": "lessons-rules",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 6
+   }
+  ],
+  "research": [
+   {
+    "widget": "suggestion-box",
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   {
+    "widget": "adoption-radar",
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 5
+   },
+   {
+    "widget": "where-what",
+    "x": 0,
+    "y": 5,
+    "w": 6,
+    "h": 5
+   }
+  ],
+  "releases": [
+   {
+    "widget": "release-pipeline",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 4
+   }
+  ]
+ }
+}

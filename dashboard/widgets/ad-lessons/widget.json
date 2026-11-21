@@ -1,0 +1,20 @@
+{
+ "id": "ad-lessons",
+ "title": "Lessons",
+ "version": "1.0.0",
+ "page": "lessons",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "ad_lessons"
+ ],
+ "entry": "widget.js",
+ "description": "Lessons your agents propose. Adopt or reject each one; adopted lessons are what agents should follow. Counts first.",
+ "pages": [
+  "lessons"
+ ]
+}

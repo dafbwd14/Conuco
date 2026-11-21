@@ -1,0 +1,20 @@
+{
+ "id": "friends-onboarding",
+ "title": "Friends onboarding",
+ "version": "1.0.0",
+ "page": "friends",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 600,
+ "data": [
+  "core_intake"
+ ],
+ "entry": "widget.js",
+ "description": "For engineering friends in the lessons exchange: a one-page summary of what Conuco is, then a lighter intake. Their copy starts with the published lessons only.",
+ "pages": [
+  "friends"
+ ]
+}

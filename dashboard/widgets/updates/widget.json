@@ -1,0 +1,20 @@
+{
+ "id": "updates",
+ "title": "Updates",
+ "version": "1.0.0",
+ "page": "updates",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 600,
+ "data": [
+  "updates"
+ ],
+ "entry": "widget.js",
+ "description": "Running version, release notice, channel, check day and maintenance window, and the rollback target. Nothing installs automatically.",
+ "pages": [
+  "updates"
+ ]
+}

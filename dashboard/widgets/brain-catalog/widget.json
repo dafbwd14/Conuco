@@ -1,0 +1,23 @@
+{
+ "id": "brain-catalog",
+ "title": "Brain catalog",
+ "version": "1.4.1",
+ "page": "brain",
+ "pages": [
+  "home",
+  "brain"
+ ],
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 10
+ },
+ "refresh_s": 300,
+ "data": [
+  "brain_index",
+  "brain_graph",
+  "brain_activity",
+  "knowledge"
+ ],
+ "entry": "widget.js"
+}

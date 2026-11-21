@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in - Conuco</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/login.css"></head>
+<body>
+<main class="card">
+  <img class="mark" src="/static/logo-mark.svg" alt="">
+  <h1>Conuco</h1>
+  <p id="lead" class="muted">Sign in to your dashboard.</p>
+  <form id="f" autocomplete="on">
+    <label>Account name <input id="name" name="username" autocomplete="username" required maxlength="32"></label>
+    <label>Password <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <label id="againrow" hidden>Password again <input id="again" type="password" autocomplete="new-password" maxlength="256"></label>
+    <button id="go" type="submit">Sign in</button>
+    <p id="msg" class="msg" role="alert"></p>
+  </form>
+  <p id="foot" class="muted small"></p>
+</main>
+<script src="/static/login.js"></script>
+</body></html>

@@ -1,0 +1,20 @@
+{
+ "id": "ad-activity",
+ "title": "Activity log",
+ "version": "1.0.0",
+ "page": "activity",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 30,
+ "data": [
+  "ad_activity"
+ ],
+ "entry": "widget.js",
+ "description": "What happened, newest first: agent actions and every change made in Settings, with who did it. Counts and the latest few first; the whole log opens on click.",
+ "pages": [
+  "activity"
+ ]
+}

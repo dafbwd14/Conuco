@@ -1,0 +1,11 @@
+{
+ "schema": "conuco-sites/1",
+ "note": "The four Conuco sites. Each runs on its own port and builds from its own branch. Admin is the control plane; it builds from prod, so it changes only when a release reaches prod. Only prod is ever reachable from the home network. host_runtime says how the control host (the home server) runs each site: dev and pre-prod in containers built from their branch (Owner 2026-11-13 19:31 ET), admin and prod natively. A host where every site is a container (a customer Linux box) runs all four from container/compose.yaml with CONUCO_ALL_CONTAINERS=1.",
+ "sites": [
+  {"id": "admin", "label": "Admin", "role": "admin", "branch": "prod", "port": 8774, "color": "#B39DFF", "host_runtime": "native"},
+  {"id": "dev", "label": "Dev", "role": "test", "branch": "dev", "port": 8776, "color": "#7FA3E0", "host_runtime": "container"},
+  {"id": "preprod", "label": "Pre-prod", "role": "test", "branch": "preprod", "port": 8775, "color": "#D4A24C", "host_runtime": "container"},
+  {"id": "prod", "label": "Prod", "role": "prod", "branch": "prod", "port": 8770, "color": "#7FA65A", "host_runtime": "native"}
+ ],
+ "promotions": [["dev", "preprod"], ["preprod", "prod"]]
+}

@@ -1,0 +1,19 @@
+
+.w-suggestion-box .w-empty, .w-suggestion-box .w-muted { color: var(--muted); }
+.w-suggestion-box .w-empty { padding: var(--gap); }
+.w-suggestion-box .w-sub { font-weight: 600; margin: 10px 0 6px; color: var(--text); }
+.w-suggestion-box .w-foot { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.w-suggestion-box .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-suggestion-box .w-green { background: var(--green); } .w-suggestion-box .w-amber { background: var(--amber); } .w-suggestion-box .w-red { background: var(--red); } .w-suggestion-box .w-grey { background: var(--grey); }
+.w-suggestion-box .w-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.w-suggestion-box .w-table th, .w-suggestion-box .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-suggestion-box .w-kv th { text-align: left; color: var(--muted); font-weight: 400; padding: 3px 10px 3px 0; }
+.w-suggestion-box .w-list { margin: 4px 0; padding-left: 18px; }
+.w-suggestion-box .w-pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; background: var(--panel-2); padding: 8px; border-radius: 8px; max-height: 260px; overflow: auto; }
+.w-suggestion-box .w-details summary { cursor: pointer; color: var(--accent); }
+.w-suggestion-box @keyframes ct-pulse { 50% { opacity: .65; } }
+.w-suggestion-box .sb-text, .w-suggestion-box .sb-kw { width: 100%; box-sizing: border-box; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; margin-bottom: 6px; }
+.w-suggestion-box .sb-btn { background: var(--accent); color: var(--bg); border: 0; border-radius: 8px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+.w-suggestion-box .sb-btn[disabled] { background: var(--grey); cursor: not-allowed; }
+.w-suggestion-box .sb-row { display: flex; gap: 10px; align-items: center; }
+.w-suggestion-box .sb-item { border-top: 1px solid var(--line); padding: 6px 0; }

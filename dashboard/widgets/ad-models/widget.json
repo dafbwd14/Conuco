@@ -1,0 +1,20 @@
+{
+ "id": "ad-models",
+ "title": "Models",
+ "version": "1.0.0",
+ "page": "models",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "ad_models"
+ ],
+ "entry": "widget.js",
+ "description": "Model endpoints: Ollama or any OpenAI-compatible URL. Test the connection and pick a default. Keys are never stored: give the name of an environment variable that holds it.",
+ "pages": [
+  "models"
+ ]
+}

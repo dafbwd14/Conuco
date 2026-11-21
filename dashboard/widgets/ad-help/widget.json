@@ -1,0 +1,20 @@
+{
+ "id": "ad-help",
+ "title": "How it works",
+ "version": "1.0.0",
+ "page": "help",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 3600,
+ "data": [
+  "ad_help"
+ ],
+ "entry": "widget.js",
+ "description": "Help: how each page works, connecting models and agents, the agent format, guardrails, backups, updates and your account. Topics first; each opens on click.",
+ "pages": [
+  "help"
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "id": "ad-backups",
+ "title": "Backups and updates",
+ "version": "1.0.0",
+ "page": "backups",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 120,
+ "data": [
+  "ad_backups"
+ ],
+ "entry": "widget.js",
+ "description": "Back up ~/.conuco (settings, agents, runs, lessons) in one click; restore from the command line. The running version and its release notes are here too.",
+ "pages": [
+  "backups"
+ ]
+}

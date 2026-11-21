@@ -1,0 +1,20 @@
+{
+ "id": "branding",
+ "title": "Branding",
+ "version": "1.0.0",
+ "page": "branding",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 600,
+ "data": [
+  "branding"
+ ],
+ "entry": "widget.js",
+ "description": "The name on the header, the line under it and the tab title for this instance (~/.conuco/brand.json).",
+ "pages": [
+  "branding"
+ ]
+}

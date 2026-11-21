@@ -1,0 +1,16 @@
+{
+ "id": "lessons-rules",
+ "title": "The Growing Pains",
+ "version": "2.2.0",
+ "page": "lessons",
+ "tag": "external",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 300,
+ "data": [
+  "lessons"
+ ],
+ "entry": "widget.js"
+}

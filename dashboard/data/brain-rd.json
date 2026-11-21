@@ -1,0 +1,46 @@
+{
+ "source": "starter (empty until you add your own research notes)",
+ "as_of": "",
+ "label": "Research",
+ "stats": {
+  "sources": 0,
+  "repos": 0,
+  "patterns": 0,
+  "moves": 0
+ },
+ "graph": {
+  "groups": {},
+  "nodes": [],
+  "edges": [],
+  "hub": 0
+ },
+ "wiki": {
+  "layers": [],
+  "ops": [],
+  "shift": "",
+  "cite": ""
+ },
+ "org": {
+  "files": [],
+  "notes": "",
+  "loop": [],
+  "cite": ""
+ },
+ "consensus": {
+  "of": 0,
+  "basis": "",
+  "bars": [],
+  "note": ""
+ },
+ "repos": {
+  "cols": [],
+  "fit": {},
+  "rows": []
+ },
+ "library": {
+  "layers": [],
+  "example": ""
+ },
+ "takeaways": [],
+ "sources": []
+}

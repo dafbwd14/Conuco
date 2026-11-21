@@ -1,0 +1,18 @@
+{
+ "id": "site-control",
+ "title": "Sites: health, versions and promotion",
+ "version": "1.1.0",
+ "page": "sites",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 9
+ },
+ "refresh_s": 30,
+ "data": [
+  "sites",
+  "deployments"
+ ],
+ "entry": "widget.js",
+ "description": "Admin control plane: the four sites, their running versions and Git promotion dev to pre-prod to prod."
+}

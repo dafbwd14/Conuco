@@ -1,0 +1,16 @@
+
+.w-brain-library .w-empty, .w-brain-library .w-muted { color: var(--muted); }
+.w-brain-library .w-empty { padding: var(--gap); }
+.w-brain-library .w-sub { font-weight: 600; margin: 8px 0 6px; color: var(--text); }
+.w-brain-library .w-foot { color: var(--muted); font-size: 11px; margin-top: 8px; }
+.w-brain-library .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-brain-library .w-green { background: var(--green); } .w-brain-library .w-amber { background: var(--amber); } .w-brain-library .w-red { background: var(--red); }
+.w-brain-library .w-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.w-brain-library .w-table th, .w-brain-library .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-brain-library .w-table th { color: var(--muted); font-weight: 400; }
+.w-brain-library .w-tag { display: inline-block; font-size: 10px; letter-spacing: .04em; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--accent-2); }
+.w-brain-library .w-link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
+.w-brain-library .w-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.w-brain-library .w-grid { display: grid; gap: 8px; }
+.w-brain-library .w-mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.w-brain-library .lb-k { white-space: nowrap; color: var(--accent-2); width: 34%; }

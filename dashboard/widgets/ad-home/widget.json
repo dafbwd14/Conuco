@@ -1,0 +1,20 @@
+{
+ "id": "ad-home",
+ "title": "Status",
+ "version": "1.0.0",
+ "page": "home",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 20,
+ "data": [
+  "ad_home"
+ ],
+ "entry": "widget.js",
+ "description": "Counts first: models up and down, agents on and failing, runs that failed in the last 24 hours, approvals waiting, the last backup and the kill switch. Each tile opens its page.",
+ "pages": [
+  "home"
+ ]
+}

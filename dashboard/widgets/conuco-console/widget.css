@@ -1,0 +1,57 @@
+
+.w-conuco-console .w-muted { color: var(--muted); }
+.w-conuco-console .w-mono { font-family: var(--mono); font-size: 11px; }
+.w-conuco-console .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-conuco-console .w-green { background: var(--green); } .w-conuco-console .w-amber { background: var(--amber); } .w-conuco-console .w-red { background: var(--red); }
+.w-conuco-console .w-tag { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--accent-2); }
+.w-conuco-console .w-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.w-conuco-console .w-table th, .w-conuco-console .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-conuco-console .w-table th { color: var(--muted); font-weight: 400; }
+.w-conuco-console .cc-strip { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; align-items: center; margin-bottom: 10px; }
+.w-conuco-console .cc-item { white-space: nowrap; }
+.w-conuco-console .cc-err { color: var(--red); font-size: 12px; white-space: pre-wrap; }
+.w-conuco-console .cc-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.w-conuco-console .cc-tabs button, .w-conuco-console .cc-btn, .w-conuco-console .cc-mini { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+.w-conuco-console .cc-tabs button.on { border-color: var(--accent); color: var(--accent); }
+.w-conuco-console .cc-btn:disabled { opacity: .5; cursor: default; }
+.w-conuco-console .cc-mini { padding: 2px 8px; margin-right: 4px; font-size: 11px; }
+.w-conuco-console .cc-chat { display: grid; grid-template-columns: 220px 1fr; gap: 12px; height: 70vh; min-height: 480px; }
+.w-conuco-console .cc-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.w-conuco-console .cc-convs { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.w-conuco-console .cc-conv { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 12px; border: 1px solid transparent; }
+.w-conuco-console .cc-conv span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-conuco-console .cc-conv:hover, .w-conuco-console .cc-conv.on { background: var(--panel-2); border-color: var(--line); }
+.w-conuco-console .cc-x { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; }
+.w-conuco-console .cc-x:hover { color: var(--red); }
+.w-conuco-console .cc-main { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.w-conuco-console .cc-msgs { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.w-conuco-console .cc-hello { margin: auto; text-align: center; }
+.w-conuco-console .cc-msg { max-width: 85%; }
+.w-conuco-console .cc-user { align-self: flex-end; }
+.w-conuco-console .cc-who { font-size: 11px; color: var(--accent-2); margin-bottom: 2px; }
+.w-conuco-console .cc-user .cc-who { text-align: right; }
+.w-conuco-console .cc-text { white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.45; }
+.w-conuco-console .cc-user .cc-text { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.w-conuco-console .cc-compose { border-top: 1px solid var(--line); padding: 8px; }
+.w-conuco-console .cc-input, .w-conuco-console .cc-tprompt, .w-conuco-console .cc-ttitle { width: 100%; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; font-size: 13px; resize: vertical; }
+.w-conuco-console .cc-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.w-conuco-console .cc-row .cc-note, .w-conuco-console .cc-row .cc-tnote { flex: 1; font-size: 12px; }
+.w-conuco-console select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 12px; }
+.w-conuco-console .cc-newtask { display: grid; grid-template-columns: 1fr 200px; gap: 8px; margin-bottom: 12px; }
+.w-conuco-console .cc-newtask .cc-tprompt, .w-conuco-console .cc-newtask .cc-row { grid-column: 1 / -1; }
+.w-conuco-console .cc-trow, .w-conuco-console .cc-arow { cursor: pointer; }
+.w-conuco-console .cc-trow:hover, .w-conuco-console .cc-arow:hover { background: var(--panel-2); }
+.w-conuco-console .cc-acts { white-space: nowrap; }
+.w-conuco-console .cc-detail { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; max-height: 360px; overflow-y: auto; }
+.w-conuco-console .cc-clip { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-conuco-console .cc-act { max-height: 70vh; overflow-y: auto; }
+.w-conuco-console .cc-actnote { font-size: 12px; margin-bottom: 8px; }
+.w-conuco-console .cc-thinklbl { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.w-conuco-console .cc-thinklbl input { margin: 0; }
+.w-conuco-console .cc-thought { font-size: 12px; color: var(--muted); margin: 2px 0 4px; }
+.w-conuco-console .cc-thought summary { cursor: pointer; font-size: 11px; }
+.w-conuco-console .cc-thought .cc-text { font-size: 12px; color: var(--muted); max-height: 180px; overflow-y: auto; border-left: 2px solid var(--line); padding-left: 8px; margin-top: 4px; }
+.w-conuco-console .cc-thinklbl select { padding: 2px 6px; font-size: 11px; }
+.w-conuco-console .cc-meta { font-size: 11px; margin-top: 4px; }
+.w-conuco-console .cc-meta:empty { display: none; }
+@media (max-width: 760px) { .w-conuco-console .cc-chat { grid-template-columns: 1fr; height: auto; } .w-conuco-console .cc-newtask { grid-template-columns: 1fr; } }

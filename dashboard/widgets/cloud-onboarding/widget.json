@@ -1,0 +1,17 @@
+{
+ "id": "cloud-onboarding",
+ "title": "Cloud AI sign-in checklist",
+ "version": "1.0.0",
+ "page": "onboarding",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 7
+ },
+ "refresh_s": 300,
+ "data": [
+  "onboarding"
+ ],
+ "entry": "widget.js",
+ "description": "Guided sign-in for each cloud AI: you sign in on the provider's own page; nothing secret is kept here."
+}

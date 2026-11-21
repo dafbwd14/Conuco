@@ -1,0 +1,21 @@
+
+.w-brain-takeaways .w-empty, .w-brain-takeaways .w-muted { color: var(--muted); }
+.w-brain-takeaways .w-empty { padding: var(--gap); }
+.w-brain-takeaways .w-sub { font-weight: 600; margin: 8px 0 6px; color: var(--text); }
+.w-brain-takeaways .w-foot { color: var(--muted); font-size: 11px; margin-top: 8px; }
+.w-brain-takeaways .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-brain-takeaways .w-green { background: var(--green); } .w-brain-takeaways .w-amber { background: var(--amber); } .w-brain-takeaways .w-red { background: var(--red); }
+.w-brain-takeaways .w-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.w-brain-takeaways .w-table th, .w-brain-takeaways .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-brain-takeaways .w-table th { color: var(--muted); font-weight: 400; }
+.w-brain-takeaways .w-tag { display: inline-block; font-size: 10px; letter-spacing: .04em; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--accent-2); }
+.w-brain-takeaways .w-link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
+.w-brain-takeaways .w-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.w-brain-takeaways .w-grid { display: grid; gap: 8px; }
+.w-brain-takeaways .w-mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.w-brain-takeaways .tk-grid { grid-template-columns: repeat(4, 1fr); font-size: 12px; }
+.w-brain-takeaways .tk-h { display: flex; justify-content: space-between; align-items: center; }
+.w-brain-takeaways .tk-n { font-family: var(--mono); color: var(--accent); }
+.w-brain-takeaways .tk-st { margin-top: 6px; font-size: 11px; }
+@media (max-width: 1100px) { .w-brain-takeaways .tk-grid { grid-template-columns: repeat(2, 1fr); } }
+.w-brain-takeaways .w-grey { background: var(--grey); }

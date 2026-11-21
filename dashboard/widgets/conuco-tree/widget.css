@@ -1,0 +1,180 @@
+
+.w-conuco-tree .w-empty, .w-conuco-tree .w-muted { color: var(--muted); }
+.w-conuco-tree .w-empty { padding: var(--gap); }
+.w-conuco-tree .ct-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 65%) minmax(220px, 35%);
+  gap: var(--gap);
+  min-height: 420px;
+  align-items: stretch;
+}
+.w-conuco-tree .ct-stage {
+  position: relative;
+  min-height: 420px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #0E101F;
+}
+.w-conuco-tree .ct-trunk {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+}
+.w-conuco-tree .ct-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  display: block;
+}
+.w-conuco-tree .ct-side {
+  overflow: auto;
+  max-height: 560px;
+  padding-right: 4px;
+}
+.w-conuco-tree .ct-roots {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.w-conuco-tree .ct-roots-title {
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+.w-conuco-tree .ct-root {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  padding: 3px 0;
+  color: var(--text);
+}
+.w-conuco-tree .ct-rl {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--grey);
+}
+.w-conuco-tree .ct-rl.green { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.w-conuco-tree .ct-rl.amber { background: var(--warn, #D4A24C); }
+.w-conuco-tree .ct-rl.red { background: var(--danger, #E0435E); }
+.w-conuco-tree .ct-rl.pulse {
+  animation: ct-root-pulse 1.6s ease-in-out infinite;
+}
+@keyframes ct-root-pulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+.w-conuco-tree .ct-pod {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: opacity 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.w-conuco-tree .ct-pod:hover, .w-conuco-tree .ct-pod.on {
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+.w-conuco-tree .ct-pod.dim { opacity: 0.3; }
+.w-conuco-tree .ct-pod-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.04em;
+}
+.w-conuco-tree .ct-chip {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+.w-conuco-tree .ct-pod-meta {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 2px 0 6px 18px;
+}
+.w-conuco-tree .ct-bot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  padding: 2px 0 2px 18px;
+  color: var(--text);
+}
+.w-conuco-tree .ct-aw {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--grey);
+  flex: 0 0 auto;
+}
+.w-conuco-tree .ct-aw.on { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.w-conuco-tree .ct-bot span.w-muted { margin-left: auto; font-size: 12px; }
+.w-conuco-tree .ct-know {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.w-conuco-tree .ct-know-title {
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.w-conuco-tree .ct-area {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text);
+}
+.w-conuco-tree .ct-area:hover, .w-conuco-tree .ct-area.on { background: var(--panel-2); }
+.w-conuco-tree .ct-area.dim { opacity: 0.3; }
+.w-conuco-tree .ct-bar {
+  grid-column: 1 / -1;
+  height: 3px;
+  background: var(--panel-2);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.w-conuco-tree .ct-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--accent-2);
+  border-radius: 2px;
+}
+.w-conuco-tree .ct-foot {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 8px;
+}
+@media (max-width: 900px) {
+  .w-conuco-tree .ct-wrap { grid-template-columns: 1fr; }
+  .w-conuco-tree .ct-side { max-height: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .w-conuco-tree .ct-pod, .w-conuco-tree .ct-area { transition: none; }
+  .w-conuco-tree .ct-rl.pulse { animation: none; }
+}

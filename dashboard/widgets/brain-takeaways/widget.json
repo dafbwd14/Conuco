@@ -1,0 +1,16 @@
+{
+ "id": "brain-takeaways",
+ "title": "What Conuco should take",
+ "version": "1.1.0",
+ "page": "brain",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 3600,
+ "data": [
+  "brain_rd"
+ ],
+ "entry": "widget.js"
+}

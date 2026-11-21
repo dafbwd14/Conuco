@@ -1,0 +1,18 @@
+{
+ "id": "accounts",
+ "title": "Sign-in accounts",
+ "version": "1.0.0",
+ "page": "accounts",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 0,
+ "data": [],
+ "entry": "widget.js",
+ "description": "Local sign-in accounts: counts by role first, the accounts behind a click; an owner adds, removes and resets them. Passwords are never shown or stored in the clear.",
+ "pages": [
+  "accounts"
+ ]
+}

@@ -1,0 +1,6 @@
+{
+ "schema": "conuco-infra-status/1",
+ "as_of": "2026-11-20",
+ "finding": "No infrastructure status recorded yet. Add your own items to this file.",
+ "items": []
+}

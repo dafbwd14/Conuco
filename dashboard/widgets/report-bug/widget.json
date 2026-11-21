@@ -1,0 +1,18 @@
+{
+ "id": "report-bug",
+ "title": "Report a bug",
+ "version": "1.0.0",
+ "page": "bugreport",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 0,
+ "data": [],
+ "entry": "widget.js",
+ "description": "Builds a scrubbed bug report on request, shows all of it, and then opens it as a filled-in GitHub issue or saves it as a file, only when you say so. The dashboard never sends it itself.",
+ "pages": [
+  "bugreport"
+ ]
+}

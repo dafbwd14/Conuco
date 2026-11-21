@@ -1,0 +1,20 @@
+{
+ "id": "ad-roster",
+ "title": "Agent roster",
+ "version": "1.0.0",
+ "page": "farm",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "ad_roster"
+ ],
+ "entry": "widget.js",
+ "description": "Every agent at a glance: awake, on or off, what it waits on, its open work and its lessons.",
+ "pages": [
+  "farm"
+ ]
+}

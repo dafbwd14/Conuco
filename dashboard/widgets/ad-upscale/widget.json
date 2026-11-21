@@ -1,0 +1,21 @@
+{
+ "id": "ad-upscale",
+ "title": "Prompt upscaler",
+ "version": "1.0.0",
+ "page": "upscaler",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "ad_upscale",
+  "ad_addons"
+ ],
+ "entry": "widget.js",
+ "description": "A rough idea goes in; your own model rewrites it as one clear prompt. Copy it, or put it on your Backlog.",
+ "pages": [
+  "upscaler"
+ ]
+}

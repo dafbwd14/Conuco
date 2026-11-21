@@ -1,0 +1,20 @@
+{
+ "id": "ad-kill",
+ "title": "Kill switch",
+ "version": "1.0.0",
+ "page": "killswitch",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 10,
+ "data": [
+  "ad_kill"
+ ],
+ "entry": "widget.js",
+ "description": "One button stops every run the dashboard started on this machine and refuses new ones, scheduled or Run now. Agents that follow the contract check it before each action.",
+ "pages": [
+  "killswitch"
+ ]
+}

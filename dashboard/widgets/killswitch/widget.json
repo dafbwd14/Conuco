@@ -1,0 +1,20 @@
+{
+ "id": "killswitch",
+ "title": "Kill switch",
+ "version": "1.0.0",
+ "page": "killswitch",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 20,
+ "data": [
+  "killswitch"
+ ],
+ "entry": "widget.js",
+ "description": "One button stops everything this machine runs: runner actions (pushes, installs, commits, job starts) and every runner-managed launchd job. Jobs come back one at a time. Bots, email and cloud scheduled tasks are listed for the steps this switch cannot reach.",
+ "pages": [
+  "killswitch"
+ ]
+}

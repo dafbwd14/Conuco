@@ -1,0 +1,24 @@
+{
+ "id": "brain-board",
+ "title": "Brain instrument board",
+ "version": "1.6.7",
+ "page": "brain",
+ "pages": [
+  "home",
+  "brain"
+ ],
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 12
+ },
+ "refresh_s": 60,
+ "data": [
+  "brain_board",
+  "brain_activity",
+  "brain_index",
+  "knowledge",
+  "brain_graph"
+ ],
+ "entry": "widget.js"
+}

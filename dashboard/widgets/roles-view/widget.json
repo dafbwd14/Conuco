@@ -1,0 +1,20 @@
+{
+ "id": "roles-view",
+ "title": "Users and roles",
+ "version": "1.0.0",
+ "page": "roles",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "roles"
+ ],
+ "entry": "widget.js",
+ "description": "Every role, the product it belongs to, its scope and the tabs it sees, plus the command view rollup on synthetic records.",
+ "pages": [
+  "roles"
+ ]
+}

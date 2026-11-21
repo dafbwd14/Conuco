@@ -1,0 +1,20 @@
+{
+ "id": "ad-work",
+ "title": "Work items",
+ "version": "1.0.0",
+ "page": "backlog",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "ad_work"
+ ],
+ "entry": "widget.js",
+ "description": "Add your own work items and move them between Backlog, Active and Done. Agents add theirs to their work folder.",
+ "pages": [
+  "backlog"
+ ]
+}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conuco v1</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/app.css"></head>
+<body>
+<div id="loader" class="loader">
+  <canvas id="sky"></canvas>
+  <div id="stage" class="stage">
+    <img id="hero" class="hero" src="/static/logo-trunk.svg" alt="Conuco">
+  </div>
+  <div class="loader-text">
+    <div class="brand">CONUCO</div>
+    <div class="tag">Where ideas go to grow</div>
+    <div id="pulse" class="pulseline"></div>
+  </div>
+</div>
+<header class="top">
+  <div class="brandmark" title="Conuco v1"><img src="/static/logo-mark.svg" alt=""><div><div class="bm-name"><span id="bmname">CONUCO</span> <span id="ver" class="ver">v1</span></div><div class="bm-sub" id="bmsub">Single pane of glass</div></div></div>
+  <div id="sitesw" class="sitesw" title="Switch between the four sites"></div>
+  <nav id="nav">
+    <button data-group="home" class="on">Home</button><button data-group="workbench">Workbench</button><button data-group="health">Health</button>
+    <button data-group="library">Library</button><button data-group="settings">Settings</button>
+  </nav>
+  <label class="viewas" title="Preview what each role sees (one component set; per-user sign-in comes with the OIDC broker)">View as <select id="viewas"><option value="owner">Owner</option></select></label>
+  <button id="treebtn" class="treebtn" title="Show the Conuco tree">Tree</button>
+  <div id="clock" class="clock"></div>
+</header>
+<div id="subnav" class="subnav" role="tablist" aria-label="Section tabs"></div>
+<div id="sitebanner" class="sitebanner hidden"></div>
+<div id="freeze" class="freeze hidden"></div>
+<div id="hw" class="hw"></div>
+<main id="page"></main>
+<div id="modal" class="modal hidden"></div>
+<script src="/static/hardware.js"></script>
+<script src="/static/app.js"></script>
+</body></html>

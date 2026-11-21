@@ -1,0 +1,16 @@
+{
+ "id": "adoption-radar",
+ "title": "The seed bed",
+ "version": "1.5.0",
+ "page": "research",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 9
+ },
+ "refresh_s": 600,
+ "data": [
+  "adoption"
+ ],
+ "entry": "widget.js"
+}

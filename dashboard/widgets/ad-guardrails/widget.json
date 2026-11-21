@@ -1,0 +1,20 @@
+{
+ "id": "ad-guardrails",
+ "title": "Guardrails",
+ "version": "1.0.0",
+ "page": "guardrails",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 120,
+ "data": [
+  "ad_guardrails"
+ ],
+ "entry": "widget.js",
+ "description": "Pick Low, Medium or High; you can tighten a level, never go below its floor. Each guardrail says whether the dashboard enforces it or it is advisory (written to guardrails.json for agents to follow).",
+ "pages": [
+  "guardrails"
+ ]
+}

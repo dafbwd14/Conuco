@@ -1,0 +1,63 @@
+
+.w-investments .w-empty, .w-investments .w-muted { color: var(--muted); }
+.w-investments .w-empty { padding: var(--gap); }
+.w-investments .w-sub { font-weight: 600; margin: 14px 0 6px; color: var(--text); }
+.w-investments .w-foot { color: var(--muted); font-size: 11px; margin-top: 10px; }
+.w-investments .w-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.w-investments .w-table th, .w-investments .w-table td { text-align: left; padding: 6px 7px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.w-investments .w-table th { color: var(--muted); font-weight: 400; white-space: nowrap; }
+.w-investments .n { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.w-investments .iv-note { color: var(--muted); font-size: 11px; margin-bottom: 10px; }
+.w-investments .iv-up { color: var(--green); } .w-investments .iv-down { color: var(--red); }
+.w-investments .iv-top { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: var(--gap); margin-bottom: 10px; }
+.w-investments .iv-total { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.w-investments .iv-tl { color: var(--muted); font-size: 12px; }
+.w-investments .iv-tv { font-size: 32px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; margin: 2px 0; }
+.w-investments .iv-td { color: var(--muted); font-size: 12px; }
+.w-investments .iv-hist { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11px; }
+.w-investments .iv-spark path { fill: none; stroke: var(--accent); stroke-width: 2; }
+.w-investments .iv-conc { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.w-investments .iv-c { position: relative; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px 16px; overflow: hidden; }
+.w-investments .iv-c b { display: block; font-size: 22px; color: var(--text); }
+.w-investments .iv-c span { color: var(--muted); font-size: 12px; }
+.w-investments .iv-c i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--amber); }
+.w-investments .iv-c.iv-g i { background: var(--accent); }
+.w-investments .iv-flags { display: grid; gap: 4px; margin-bottom: 10px; }
+.w-investments .iv-flag.quote_check { border-color: var(--line); color: var(--muted); }
+.w-investments .iv-flag { font-size: 12px; color: var(--text); border: 1px solid var(--amber); border-radius: 8px; padding: 6px 10px; background: var(--panel-2); }
+.w-investments .iv-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+.w-investments .iv-tab { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 99px; padding: 5px 14px; font: inherit; font-size: 12px; cursor: pointer; }
+.w-investments .iv-tab.on { border-color: var(--accent); color: var(--accent); }
+.w-investments .iv-q { margin-left: auto; font-size: 11px; }
+.w-investments .iv-view { overflow-x: auto; }
+.w-investments .iv-row { cursor: pointer; }
+.w-investments .iv-row:hover, .w-investments .iv-row.open { background: var(--panel-2); }
+.w-investments .iv-car { display: inline-block; width: 14px; color: var(--muted); }
+.w-investments .iv-gtag { font-size: 10px; border: 1px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 0 5px; white-space: nowrap; }
+.w-investments .iv-src { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; }
+.w-investments .iv-src.live { color: var(--green); border-color: var(--green); }
+.w-investments .iv-warn { font-size: 10px; color: var(--amber); white-space: nowrap; }
+.w-investments .iv-pbar { display: inline-block; width: 60px; height: 6px; background: var(--line); border-radius: 3px; margin-right: 6px; vertical-align: middle; overflow: hidden; }
+.w-investments .iv-pbar.wide { display: block; width: 100%; margin: 6px 0; }
+.w-investments .iv-pbar i { display: block; height: 100%; background: var(--accent); }
+.w-investments tfoot td { border-bottom: 0; border-top: 2px solid var(--line); }
+.w-investments .iv-sub > td { padding-top: 0; }
+.w-investments .iv-subbox { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 10px; }
+.w-investments .iv-hnote { font-size: 11px; margin-top: 6px; }
+.w-investments .iv-accts, .w-investments .iv-classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.w-investments .iv-acct, .w-investments .iv-cls { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.w-investments .iv-ah, .w-investments .iv-ch { display: flex; align-items: baseline; gap: 10px; }
+.w-investments .iv-av { margin-left: auto; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.w-investments .iv-ch span:first-of-type { margin-left: auto; font-weight: 700; color: var(--text); }
+.w-investments .iv-vest { display: grid; gap: 4px; font-size: 12px; margin: 6px 0; color: var(--text); }
+.w-investments .iv-vbar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.w-investments .iv-vbar i { display: block; height: 100%; background: var(--green); }
+.w-investments .iv-asof { font-size: 11px; margin-top: 4px; }
+.w-investments .iv-cm { display: flex; flex-wrap: wrap; gap: 6px; }
+.w-investments .iv-chip { font-size: 11px; border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; color: var(--text); }
+@media (max-width: 860px) { .w-investments .iv-top { grid-template-columns: 1fr; } }
+.w-investments .iv-summary { display: block; width: 100%; text-align: left; background: none; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; color: var(--text); font: inherit; cursor: pointer; }
+.w-investments .iv-summary:hover, .w-investments .iv-summary:focus-visible { border-color: var(--accent); }
+.w-investments .iv-more { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 10px; color: var(--accent); font-weight: 600; }
+.w-investments .iv-flagn { color: var(--amber); font-weight: 400; font-size: 12px; }
+.w-investments .iv-back { margin-left: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 99px; color: var(--text); font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; }

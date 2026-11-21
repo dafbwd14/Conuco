@@ -1,0 +1,14 @@
+
+.w-backup-recovery .w-empty, .w-backup-recovery .w-muted { color: var(--muted); }
+.w-backup-recovery .w-empty { padding: var(--gap); }
+.w-backup-recovery .w-sub { font-weight: 600; margin: 10px 0 6px; color: var(--text); }
+.w-backup-recovery .w-foot { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.w-backup-recovery .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-backup-recovery .w-green { background: var(--green); } .w-backup-recovery .w-amber { background: var(--amber); } .w-backup-recovery .w-red { background: var(--red); } .w-backup-recovery .w-grey { background: var(--grey); }
+.w-backup-recovery .w-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.w-backup-recovery .w-table th, .w-backup-recovery .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-backup-recovery .w-kv th { text-align: left; color: var(--muted); font-weight: 400; padding: 3px 10px 3px 0; }
+.w-backup-recovery .w-list { margin: 4px 0; padding-left: 18px; }
+.w-backup-recovery .w-pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; background: var(--panel-2); padding: 8px; border-radius: 8px; max-height: 260px; overflow: auto; }
+.w-backup-recovery .w-details summary { cursor: pointer; color: var(--accent); }
+.w-backup-recovery @keyframes ct-pulse { 50% { opacity: .65; } }

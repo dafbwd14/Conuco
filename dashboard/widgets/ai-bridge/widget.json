@@ -1,0 +1,17 @@
+{
+ "id": "ai-bridge",
+ "title": "AI bridge: connections and shadow settings",
+ "version": "1.1.0",
+ "page": "bridge",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 7
+ },
+ "refresh_s": 120,
+ "data": [
+  "bridge"
+ ],
+ "entry": "widget.js",
+ "description": "How the local models connect to the other AIs, and how shadow mode runs."
+}

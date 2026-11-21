@@ -1,0 +1,31 @@
+
+.w-brain-graph .w-empty, .w-brain-graph .w-muted { color: var(--muted); }
+.w-brain-graph .w-empty { padding: var(--gap); }
+.w-brain-graph .w-sub { font-weight: 600; margin: 8px 0 6px; color: var(--text); }
+.w-brain-graph .w-foot { color: var(--muted); font-size: 11px; margin-top: 8px; }
+.w-brain-graph .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-brain-graph .w-green { background: var(--green); } .w-brain-graph .w-amber { background: var(--amber); } .w-brain-graph .w-red { background: var(--red); }
+.w-brain-graph .w-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.w-brain-graph .w-table th, .w-brain-graph .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-brain-graph .w-table th { color: var(--muted); font-weight: 400; }
+.w-brain-graph .w-tag { display: inline-block; font-size: 10px; letter-spacing: .04em; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--accent-2); }
+.w-brain-graph .w-link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
+.w-brain-graph .w-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.w-brain-graph .w-grid { display: grid; gap: 8px; }
+.w-brain-graph .w-mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.w-brain-graph .bg-wrap { position: relative; }
+.w-brain-graph .bg-cv { width: 100%; height: 380px; display: block; cursor: pointer; }
+.w-brain-graph .bg-cy { width: 100%; height: 600px; display: block; border-radius: 8px; background: radial-gradient(ellipse at center, rgba(90,110,180,.10), rgba(0,0,0,0) 70%); }
+.w-brain-graph .bg-hint { position: absolute; right: 10px; bottom: 8px; font-family: var(--mono); font-size: 10px; color: var(--muted); pointer-events: none; }
+.w-brain-graph .bg-src { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.w-brain-graph .bg-leg i.bg-ring { background: transparent; border: 1.5px solid #efe6cf; }
+.w-brain-graph .bg-note { color: var(--muted); font-size: 11px; margin-top: 6px; }
+.w-brain-graph .bg-tip { display: none; position: absolute; z-index: 5; max-width: 260px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 11px; pointer-events: none; }
+.w-brain-graph .bg-leg { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--muted); margin-top: 6px; }
+.w-brain-graph .bg-leg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.w-brain-graph .bg-roots { width: 100%; height: 520px; display: block; border-radius: 10px; }
+.w-brain-graph .bg-wrap { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.w-brain-graph .bg-leg { align-items: center; margin: 0 0 8px; }
+.w-brain-graph .bg-grp { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 14px; padding: 4px 10px; font-size: 11.5px; cursor: pointer; }
+.w-brain-graph .bg-grp b { font-family: var(--mono); margin-left: 3px; }
+.w-brain-graph .bg-grp.on { border-color: #efe6cf; box-shadow: 0 0 10px rgba(239,230,207,.2); }

@@ -1,0 +1,16 @@
+{
+ "id": "where-what",
+ "title": "What is where",
+ "version": "1.1.0",
+ "page": "research",
+ "tag": "external",
+ "size": {
+  "w": 6,
+  "h": 5
+ },
+ "refresh_s": 600,
+ "data": [
+  "register"
+ ],
+ "entry": "widget.js"
+}

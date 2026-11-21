@@ -1,0 +1,25 @@
+
+.w-usage-cost .w-empty, .w-usage-cost .w-muted { color: var(--muted); }
+.w-usage-cost .w-empty { padding: var(--gap); }
+.w-usage-cost .w-sub { font-weight: 600; margin: 10px 0 6px; color: var(--text); }
+.w-usage-cost .w-foot { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.w-usage-cost .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-usage-cost .w-green { background: var(--green); } .w-usage-cost .w-amber { background: var(--amber); } .w-usage-cost .w-red { background: var(--red); } .w-usage-cost .w-grey { background: var(--grey); }
+.w-usage-cost .w-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.w-usage-cost .w-table th, .w-usage-cost .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-usage-cost .w-kv th { text-align: left; color: var(--muted); font-weight: 400; padding: 3px 10px 3px 0; }
+.w-usage-cost .w-list { margin: 4px 0; padding-left: 18px; }
+.w-usage-cost .w-pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; background: var(--panel-2); padding: 8px; border-radius: 8px; max-height: 260px; overflow: auto; }
+.w-usage-cost .w-details summary { cursor: pointer; color: var(--accent); }
+.w-usage-cost @keyframes ct-pulse { 50% { opacity: .65; } }
+.w-usage-cost .uc-apps, .w-usage-cost .uc-locals { display: flex; gap: var(--gap); flex-wrap: wrap; }
+.w-usage-cost .uc-app, .w-usage-cost .uc-local { background: var(--panel-2); border-radius: var(--radius); padding: 10px; min-width: 170px; }
+.w-usage-cost .uc-donut { width: 80px; height: 80px; }
+.w-usage-cost .uc-sw { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 2px; }
+.w-usage-cost .uc-gauge { height: 6px; background: var(--line); border-radius: 3px; margin-top: 6px; }
+.w-usage-cost .uc-fill { height: 6px; background: var(--accent); border-radius: 3px; }
+.w-usage-cost .uc-verdict { color: var(--amber); font-size: 12px; margin-top: 4px; }
+.w-usage-cost .uc-burn { width: 100%; height: auto; }
+.w-usage-cost .uc-axis { fill: var(--muted); font-size: 10px; }
+.w-usage-cost .uc-sub { font-weight: 600; margin: 12px 0 4px; }
+.w-usage-cost .uc-name { font-weight: 600; }

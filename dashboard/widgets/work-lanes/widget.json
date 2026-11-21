@@ -1,0 +1,22 @@
+{
+ "id": "work-lanes",
+ "title": "Work lanes",
+ "version": "1.0.0",
+ "page": "backlog",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "cards"
+ ],
+ "entry": "widget.js",
+ "description": "Backlog, Active and Done from the board cards updated in the last 30 days. The tab decides the lane; the same widget serves all three.",
+ "pages": [
+  "backlog",
+  "active",
+  "done"
+ ]
+}

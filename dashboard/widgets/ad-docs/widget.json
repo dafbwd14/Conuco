@@ -1,0 +1,20 @@
+{
+ "id": "ad-docs",
+ "title": "Docs",
+ "version": "1.0.0",
+ "page": "brain",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 120,
+ "data": [
+  "ad_docs"
+ ],
+ "entry": "widget.js",
+ "description": "Your notes in ~/.conuco/docs by shelf, and the guides that ship with Conuco. Counts first; a note opens in the details panel.",
+ "pages": [
+  "brain"
+ ]
+}

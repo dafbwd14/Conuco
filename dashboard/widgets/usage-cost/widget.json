@@ -1,0 +1,21 @@
+{
+ "id": "usage-cost",
+ "title": "Usage and cost",
+ "version": "1.2.0",
+ "page": "status",
+ "tag": "external",
+ "size": {
+  "w": 12,
+  "h": 5
+ },
+ "refresh_s": 300,
+ "data": [
+  "usage",
+  "ollama"
+ ],
+ "entry": "widget.js",
+ "pages": [
+  "status",
+  "health-summary"
+ ]
+}

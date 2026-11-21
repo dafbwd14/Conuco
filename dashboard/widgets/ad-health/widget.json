@@ -1,0 +1,20 @@
+{
+ "id": "ad-health",
+ "title": "Health",
+ "version": "1.0.0",
+ "page": "addons",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 30,
+ "data": [
+  "ad_health"
+ ],
+ "entry": "widget.js",
+ "description": "Every add-on with its state: models, agents, connectors, schedules, plus the scheduler, kill switch, disk and backup age. Problems first; last check, last error and response time on click.",
+ "pages": [
+  "addons"
+ ]
+}

@@ -1,0 +1,16 @@
+
+.w-brain-repos .w-empty, .w-brain-repos .w-muted { color: var(--muted); }
+.w-brain-repos .w-empty { padding: var(--gap); }
+.w-brain-repos .w-sub { font-weight: 600; margin: 8px 0 6px; color: var(--text); }
+.w-brain-repos .w-foot { color: var(--muted); font-size: 11px; margin-top: 8px; }
+.w-brain-repos .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-brain-repos .w-green { background: var(--green); } .w-brain-repos .w-amber { background: var(--amber); } .w-brain-repos .w-red { background: var(--red); }
+.w-brain-repos .w-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.w-brain-repos .w-table th, .w-brain-repos .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-brain-repos .w-table th { color: var(--muted); font-weight: 400; }
+.w-brain-repos .w-tag { display: inline-block; font-size: 10px; letter-spacing: .04em; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--accent-2); }
+.w-brain-repos .w-link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
+.w-brain-repos .w-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.w-brain-repos .w-grid { display: grid; gap: 8px; }
+.w-brain-repos .w-mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.w-brain-repos .rp-scroll { overflow-x: auto; }

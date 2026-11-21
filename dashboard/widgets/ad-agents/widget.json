@@ -1,0 +1,20 @@
+{
+ "id": "ad-agents",
+ "title": "Agents",
+ "version": "1.0.0",
+ "page": "agents",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "ad_agents"
+ ],
+ "entry": "widget.js",
+ "description": "Each agent in ~/.conuco/agents: turn it on or off and say what it may do. New agents start off. The runner enforces on/off and the kill switch; permissions are passed to the agent to keep to.",
+ "pages": [
+  "agents"
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "id": "customer-intake",
+ "title": "Customer intake",
+ "version": "1.0.0",
+ "page": "intake",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 600,
+ "data": [
+  "core_intake"
+ ],
+ "entry": "widget.js",
+ "description": "Owner's onboarding tool. Fill it in together, or send the customer the answers file and import what comes back. Builds one instance config file and the system admin panels from it; deploy only on a passing discovery.",
+ "pages": [
+  "intake"
+ ]
+}

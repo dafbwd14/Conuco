@@ -1,0 +1,5 @@
+{
+ "schema": "conuco-hardware/1",
+ "about": "HARDWARE section registry. One entry per device; the dashboard reads this file at runtime, so adding a device is adding an entry. This starter lists none: add your own machines here or in your overlay's hardware.json. Never put passwords, keys or tokens here: credentials are always typed into the native client.",
+ "devices": []
+}

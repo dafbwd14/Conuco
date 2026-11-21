@@ -1,0 +1,16 @@
+{
+ "id": "conuco-console",
+ "title": "Conuco Console",
+ "version": "1.2.0",
+ "page": "console",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 8
+ },
+ "refresh_s": 20,
+ "data": [
+  "console"
+ ],
+ "entry": "widget.js"
+}

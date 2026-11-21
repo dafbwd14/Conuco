@@ -1,0 +1,66 @@
+
+.w-adoption-radar .w-empty, .w-adoption-radar .w-muted { color: var(--muted); }
+.w-adoption-radar .w-empty { padding: var(--gap); }
+.w-adoption-radar .w-sub { font-weight: 600; margin: 10px 0 6px; color: var(--text); }
+.w-adoption-radar .w-foot { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.w-adoption-radar .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-adoption-radar .w-green { background: var(--green); } .w-adoption-radar .w-amber { background: var(--amber); } .w-adoption-radar .w-red { background: var(--red); } .w-adoption-radar .w-grey { background: var(--grey); }
+.w-adoption-radar .w-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.w-adoption-radar .w-table th, .w-adoption-radar .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-adoption-radar .w-kv th { text-align: left; color: var(--muted); font-weight: 400; padding: 3px 10px 3px 0; }
+.w-adoption-radar .w-list { margin: 4px 0; padding-left: 18px; }
+.w-adoption-radar .w-pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; background: var(--panel-2); padding: 8px; border-radius: 8px; max-height: 260px; overflow: auto; }
+.w-adoption-radar .w-details summary { cursor: pointer; color: var(--accent); }
+.w-adoption-radar @keyframes ct-pulse { 50% { opacity: .65; } }
+.w-adoption-radar .ar-wrap { display: grid; grid-template-columns: 300px 1fr; gap: var(--gap); }
+.w-adoption-radar .ar-ring { fill: none; stroke: var(--line); }
+.w-adoption-radar .ar-ring2 { fill: rgba(124, 196, 107, .08); }
+.w-adoption-radar .ar-ringlabel { fill: var(--accent); font-size: 11px; }
+.w-adoption-radar .ar-blip circle { fill: var(--accent-2); }
+.w-adoption-radar .ar-ready circle { fill: var(--accent); filter: drop-shadow(0 0 5px var(--accent)); }
+.w-adoption-radar .ar-stale circle { fill: var(--grey); opacity: .5; }
+@media (max-width: 760px) {
+  .w-adoption-radar .ar-wrap { grid-template-columns: 1fr; }
+}
+.w-adoption-radar .ar-kpis { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.w-adoption-radar .ar-kpi { background: var(--panel-2); border-radius: var(--radius); padding: 10px 14px; display: flex; flex-direction: column; min-width: 110px; }
+.w-adoption-radar .ar-kpi b { font-size: 26px; line-height: 1.1; } .w-adoption-radar .ar-kpi span { font-size: 12px; color: var(--muted); }
+.w-adoption-radar .ar-weeks { flex-direction: row; align-items: flex-end; gap: 10px; }
+.w-adoption-radar .ar-weeks > span { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; font-size: 11px; color: var(--text); }
+.w-adoption-radar .ar-weeks em { font-style: normal; font-weight: 700; } .w-adoption-radar .ar-weeks i { display: block; width: 18px; background: var(--green); border-radius: 3px 3px 0 0; margin: 2px 0; }
+.w-adoption-radar .ar-weeks small { color: var(--muted); } .w-adoption-radar .ar-weeks .ar-wl { align-self: center; color: var(--muted); }
+.w-adoption-radar .ar-wrap { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 18px; align-items: start; }
+.w-adoption-radar .ar-agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.w-adoption-radar .ar-acard { background: var(--panel-2); border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
+.w-adoption-radar .ar-acard:hover { border-color: var(--accent); }
+.w-adoption-radar .ar-at { font-size: 11px; color: var(--muted); font-family: var(--mono); } .w-adoption-radar .ar-t { font-weight: 600; font-size: 13px; line-height: 1.35; } .w-adoption-radar .ar-id { font-size: 11px; color: var(--accent); font-family: var(--mono); }
+.w-adoption-radar .ar-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.w-adoption-radar .ar-chip { background: var(--panel-2); border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.w-adoption-radar .ar-chip:hover { border-color: var(--accent); } .w-adoption-radar .ar-more { color: var(--accent); } .w-adoption-radar .ar-src { cursor: default; } .w-adoption-radar .ar-src b { color: var(--accent-2); }
+.w-adoption-radar .w-sub small { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.w-adoption-radar .ar-svg { width: 100%; max-width: 380px; display: block; margin: 0 auto; }
+.w-adoption-radar .ar-ring { stroke: rgba(160,175,220,.28); stroke-dasharray: 2 4; }
+.w-adoption-radar .ar-ring2 { fill: rgba(124,196,107,.10); stroke: var(--accent); stroke-dasharray: none; stroke-opacity: .6; }
+.w-adoption-radar .ar-axis { stroke: rgba(160,175,220,.12); }
+.w-adoption-radar .ar-ringlabel { font-size: 9px; font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.w-adoption-radar .ar-rl0, .w-adoption-radar .ar-rl1 { fill: var(--muted); }
+.w-adoption-radar .ar-sweep { transform-origin: 150px 150px; animation: ar-spin 9s linear infinite; pointer-events: none; }
+@keyframes ar-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .w-adoption-radar .ar-sweep { animation: none; display: none; } }
+.w-adoption-radar .ar-svg g[data-dt] { cursor: pointer; }
+.w-adoption-radar .ar-svg g[data-dt] circle { transition: r .15s, opacity .15s; }
+.w-adoption-radar .ar-blip circle { fill: #5aa7ff; fill-opacity: .8; filter: drop-shadow(0 0 3px #5aa7ff); }
+.w-adoption-radar .ar-ready circle { filter: drop-shadow(0 0 6px var(--accent)); }
+.w-adoption-radar .ar-svg g[data-dt]:hover circle { fill-opacity: 1; opacity: 1; stroke: #efe6cf; stroke-width: 1.5; }
+.w-adoption-radar .ar-stages { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 8px; }
+.w-adoption-radar .ar-stage { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 14px; padding: 4px 10px; font-size: 11.5px; cursor: pointer; }
+.w-adoption-radar .ar-stage i, .w-adoption-radar .ar-key i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.w-adoption-radar .ar-stage b { font-family: var(--mono); margin-left: 3px; }
+.w-adoption-radar .ar-stage.on { border-color: #efe6cf; box-shadow: 0 0 10px rgba(239,230,207,.2); }
+.w-adoption-radar .ar-key { font-size: 11px; color: var(--muted); margin-left: auto; }
+.w-adoption-radar .ar-key i { margin-left: 8px; }
+.w-adoption-radar .ar-bedwrap { position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.w-adoption-radar .ar-bed { width: 100%; height: 440px; display: block; }
+.w-adoption-radar .ar-tip { display: none; position: absolute; z-index: 5; max-width: 240px; background: rgba(11,13,30,.94); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 11px; pointer-events: none; }
+.w-adoption-radar .ar-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 12px; align-items: start; }
+@media (max-width: 760px) { .w-adoption-radar .ar-cols { grid-template-columns: 1fr; } }

@@ -1,0 +1,17 @@
+{
+ "id": "brain-library",
+ "title": "Indexing model: the library",
+ "version": "1.1.0",
+ "page": "brain",
+ "tag": "internal",
+ "size": {
+  "w": 6,
+  "h": 5
+ },
+ "refresh_s": 300,
+ "data": [
+  "brain_rd",
+  "brain"
+ ],
+ "entry": "widget.js"
+}

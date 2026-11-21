@@ -1,0 +1,23 @@
+
+.w-release-pipeline .w-empty, .w-release-pipeline .w-muted { color: var(--muted); }
+.w-release-pipeline .w-empty { padding: var(--gap); }
+.w-release-pipeline .w-sub { font-weight: 600; margin: 10px 0 6px; color: var(--text); }
+.w-release-pipeline .w-foot { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.w-release-pipeline .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-release-pipeline .w-green { background: var(--green); } .w-release-pipeline .w-amber { background: var(--amber); } .w-release-pipeline .w-red { background: var(--red); } .w-release-pipeline .w-grey { background: var(--grey); }
+.w-release-pipeline .w-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.w-release-pipeline .w-table th, .w-release-pipeline .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-release-pipeline .w-kv th { text-align: left; color: var(--muted); font-weight: 400; padding: 3px 10px 3px 0; }
+.w-release-pipeline .w-list { margin: 4px 0; padding-left: 18px; }
+.w-release-pipeline .w-pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; background: var(--panel-2); padding: 8px; border-radius: 8px; max-height: 260px; overflow: auto; }
+.w-release-pipeline .w-details summary { cursor: pointer; color: var(--accent); }
+.w-release-pipeline @keyframes ct-pulse { 50% { opacity: .65; } }
+.w-release-pipeline .rp-banner { font-size: 20px; font-weight: 700; color: var(--accent-2); margin-bottom: 8px; }
+.w-release-pipeline .rp-lanes { display: flex; align-items: stretch; gap: 8px; }
+.w-release-pipeline .rp-lane { flex: 1; background: var(--panel-2); border-radius: var(--radius); padding: 10px; }
+.w-release-pipeline .rp-name { text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-size: 12px; }
+.w-release-pipeline .rp-commit { font-family: var(--mono); font-size: 15px; margin: 4px 0; }
+.w-release-pipeline .rp-arrow { align-self: center; color: var(--muted); }
+@media (max-width: 760px) {
+  .w-release-pipeline .rp-lanes { flex-direction: column; }
+}

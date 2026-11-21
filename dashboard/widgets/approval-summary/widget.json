@@ -1,0 +1,20 @@
+{
+ "id": "approval-summary",
+ "title": "Approval queue",
+ "version": "1.0.0",
+ "page": "workbench-summary",
+ "tag": "internal",
+ "size": {
+  "w": 6,
+  "h": 4
+ },
+ "refresh_s": 60,
+ "data": [
+  "queue"
+ ],
+ "entry": "widget.js",
+ "description": "Summary of QUEUE.md for the Workbench summary: how many items wait on Owner, how many are held, and the oldest waiting ones. Deciding stays on the Approval queue tab.",
+ "pages": [
+  "workbench-summary"
+ ]
+}

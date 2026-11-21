@@ -1,0 +1,20 @@
+{
+ "id": "ad-runbook",
+ "title": "Runbook",
+ "version": "1.0.0",
+ "page": "runbook",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 120,
+ "data": [
+  "ad_runbook"
+ ],
+ "entry": "widget.js",
+ "description": "Built from this install: how to start, stop, update and restore, what runs and when, and the guides on disk.",
+ "pages": [
+  "runbook"
+ ]
+}

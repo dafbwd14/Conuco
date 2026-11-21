@@ -1,0 +1,23 @@
+
+.w-shadow-scores .w-muted { color: var(--muted); }
+.w-shadow-scores .w-mono { font-family: var(--mono); font-size: 12px; }
+.w-shadow-scores .w-sub { font-weight: 600; margin: 10px 0 6px; color: var(--text); }
+.w-shadow-scores .w-note { color: var(--muted); font-size: 12px; margin: 6px 0; line-height: 1.4; }
+.w-shadow-scores .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-shadow-scores .w-green { background: var(--green); } .w-shadow-scores .w-amber { background: var(--amber); }
+.w-shadow-scores .w-red { background: var(--red); } .w-shadow-scores .w-grey { background: var(--grey); }
+.w-shadow-scores .w-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.w-shadow-scores .w-table th, .w-shadow-scores .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-shadow-scores .w-table th { color: var(--muted); font-weight: 500; }
+.w-shadow-scores .w-pill { display: inline-block; border-radius: 8px; padding: 1px 7px; font-size: 12px; border: 1px solid var(--line); }
+.w-shadow-scores .w-btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
+.w-shadow-scores .w-btn.arm { border-color: var(--amber); color: var(--amber); }
+.w-shadow-scores .w-btn:disabled { opacity: .45; cursor: default; }
+.w-shadow-scores input, .w-shadow-scores select, .w-shadow-scores textarea { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 7px; font: inherit; box-sizing: border-box; }
+.w-shadow-scores textarea { width: 100%; min-height: 70px; }
+.w-shadow-scores .w-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.w-shadow-scores .w-msg { color: var(--accent-2); margin-left: 6px; }
+.w-shadow-scores .w-err { color: var(--red); }
+.w-shadow-scores .w-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.w-shadow-scores .w-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.w-shadow-scores .w-big { font-size: 22px; font-weight: 600; }

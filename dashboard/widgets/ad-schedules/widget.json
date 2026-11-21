@@ -1,0 +1,20 @@
+{
+ "id": "ad-schedules",
+ "title": "Schedules",
+ "version": "1.0.0",
+ "page": "schedules",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 30,
+ "data": [
+  "ad_schedules"
+ ],
+ "entry": "widget.js",
+ "description": "Conuco's own scheduler: run an agent every so many minutes while the dashboard is running. No cron, launchd or systemd needed. The kill switch pauses all of it.",
+ "pages": [
+  "schedules"
+ ]
+}

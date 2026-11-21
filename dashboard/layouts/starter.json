@@ -1,0 +1,862 @@
+{
+ "name": "starter",
+ "view": "tester",
+ "about": "Starter layout for the adopter edition: Home, Workbench, Health, Library and Settings, each opening on its Summary. Add pages and widgets here or in an overlay layout.",
+ "nav": [
+  "home",
+  "workbench-summary",
+  "approve",
+  "backlog",
+  "active",
+  "done",
+  "runs",
+  "lessons-queue",
+  "upscaler",
+  "console",
+  "health-summary",
+  "addons",
+  "farm",
+  "jobs",
+  "status",
+  "machine",
+  "infra",
+  "releases",
+  "activity",
+  "library-summary",
+  "lessons",
+  "brain",
+  "research",
+  "notes",
+  "runbook",
+  "help",
+  "settings-summary",
+  "widgets",
+  "account",
+  "roles",
+  "models",
+  "agents",
+  "connectors",
+  "schedules",
+  "guardrails",
+  "killswitch",
+  "onboarding",
+  "bridge",
+  "branding",
+  "intake",
+  "friends",
+  "sites",
+  "updates",
+  "accounts",
+  "backups",
+  "bugreport"
+ ],
+ "home": [],
+ "pages": {
+  "home": [
+   {
+    "widget": "ad-welcome",
+    "w": 12,
+    "title": "Welcome"
+   },
+   {
+    "widget": "ad-home",
+    "w": 12,
+    "title": "Status"
+   },
+   {
+    "widget": "ad-health",
+    "w": 12,
+    "open": "health-summary",
+    "title": "Health",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-approvals",
+    "w": 6,
+    "open": "approve",
+    "title": "Waiting on you",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-runs",
+    "w": 6,
+    "open": "runs",
+    "title": "Runs",
+    "opts": {
+     "compact": true
+    }
+   }
+  ],
+  "workbench-summary": [
+   {
+    "widget": "ad-approvals",
+    "w": 6,
+    "title": "Approval queue",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-runs",
+    "w": 6,
+    "title": "Runs",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "work-lanes",
+    "w": 4,
+    "title": "Backlog",
+    "opts": {
+     "compact": true,
+     "lane": "backlog"
+    }
+   },
+   {
+    "widget": "work-lanes",
+    "w": 4,
+    "title": "Active",
+    "opts": {
+     "compact": true,
+     "lane": "active"
+    }
+   },
+   {
+    "widget": "work-lanes",
+    "w": 4,
+    "title": "Done",
+    "opts": {
+     "compact": true,
+     "lane": "done"
+    }
+   },
+   {
+    "widget": "ad-lessons",
+    "w": 12,
+    "title": "Lessons queue",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-upscale",
+    "w": 6,
+    "title": "Upscaler",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-console",
+    "w": 6,
+    "title": "Console",
+    "opts": {
+     "compact": true
+    }
+   }
+  ],
+  "approve": [
+   {
+    "widget": "ad-approvals",
+    "w": 12
+   },
+   {
+    "widget": "approval-summary",
+    "w": 12,
+    "title": "Board approvals"
+   }
+  ],
+  "runs": [
+   {
+    "widget": "ad-runs",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   }
+  ],
+  "lessons-queue": [
+   {
+    "widget": "ad-lessons",
+    "w": 12
+   },
+   {
+    "widget": "lessons-queue",
+    "w": 12,
+    "title": "Lessons exchange queue"
+   }
+  ],
+  "health-summary": [
+   {
+    "widget": "ad-health",
+    "w": 12,
+    "open": "addons",
+    "title": "Models, agents and connectors",
+    "opts": {
+     "compact": true,
+     "kinds": [
+      "model",
+      "agent",
+      "connector"
+     ]
+    }
+   },
+   {
+    "widget": "ad-schedules",
+    "w": 6,
+    "open": "jobs",
+    "title": "Scheduled tasks",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-usage",
+    "w": 6,
+    "title": "Runs and usage",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-health",
+    "w": 6,
+    "open": "machine",
+    "title": "This machine",
+    "opts": {
+     "compact": true,
+     "kinds": [
+      "system"
+     ]
+    }
+   },
+   {
+    "widget": "ad-activity",
+    "w": 12,
+    "open": "activity",
+    "title": "Activity log",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-roster",
+    "w": 6,
+    "title": "Bots and heartbeats",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "health-summary",
+    "w": 12,
+    "title": "Lab health"
+   }
+  ],
+  "addons": [
+   {
+    "widget": "ad-health",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8,
+    "opts": {
+     "kinds": [
+      "model",
+      "agent",
+      "connector"
+     ]
+    }
+   }
+  ],
+  "jobs": [
+   {
+    "widget": "ad-schedules",
+    "w": 12
+   },
+   {
+    "widget": "scheduled-tasks",
+    "w": 12,
+    "title": "Launchd jobs"
+   }
+  ],
+  "machine": [
+   {
+    "widget": "ad-health",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8,
+    "opts": {
+     "kinds": [
+      "system",
+      "schedule"
+     ]
+    }
+   }
+  ],
+  "activity": [
+   {
+    "widget": "ad-activity",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   }
+  ],
+  "library-summary": [
+   {
+    "widget": "ad-lessons",
+    "w": 6,
+    "title": "Lessons",
+    "opts": {
+     "compact": true,
+     "adopted": true
+    }
+   },
+   {
+    "widget": "ad-docs",
+    "w": 6,
+    "title": "Docs",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-notes",
+    "w": 6,
+    "title": "Release notes",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-docs",
+    "w": 6,
+    "title": "Research",
+    "opts": {
+     "compact": true,
+     "folder": "research"
+    }
+   },
+   {
+    "widget": "ad-help",
+    "w": 12,
+    "title": "How it works"
+   },
+   {
+    "widget": "library-summary",
+    "w": 12,
+    "title": "Lessons exchange and Brain"
+   }
+  ],
+  "lessons": [
+   {
+    "widget": "ad-lessons",
+    "w": 12,
+    "opts": {
+     "adopted": true
+    }
+   },
+   {
+    "widget": "lessons-rules",
+    "w": 12
+   }
+  ],
+  "notes": [
+   {
+    "widget": "ad-notes",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   {
+    "widget": "release-notes",
+    "w": 12,
+    "title": "Release history"
+   }
+  ],
+  "help": [
+   {
+    "widget": "ad-help",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   }
+  ],
+  "settings-summary": [
+   {
+    "widget": "ad-picker",
+    "w": 12,
+    "title": "Widgets",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-models",
+    "w": 6,
+    "open": "models",
+    "title": "Models",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-agents",
+    "w": 6,
+    "open": "agents",
+    "title": "Agents",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-connectors",
+    "w": 6,
+    "open": "connectors",
+    "title": "Connectors",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-schedules",
+    "w": 6,
+    "open": "schedules",
+    "title": "Schedules",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-guardrails",
+    "w": 6,
+    "open": "guardrails",
+    "title": "Guardrails",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-kill",
+    "w": 6,
+    "open": "killswitch",
+    "title": "Kill switch",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-backups",
+    "w": 12,
+    "open": "backups",
+    "title": "Backups and updates",
+    "opts": {
+     "compact": true
+    }
+   }
+  ],
+  "models": [
+   {
+    "widget": "ad-models",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   }
+  ],
+  "agents": [
+   {
+    "widget": "ad-agents",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   }
+  ],
+  "connectors": [
+   {
+    "widget": "ad-connectors",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   }
+  ],
+  "schedules": [
+   {
+    "widget": "ad-schedules",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   }
+  ],
+  "guardrails": [
+   {
+    "widget": "ad-guardrails",
+    "w": 12
+   },
+   {
+    "widget": "guardrails",
+    "w": 12,
+    "title": "Guardrail presets (owner runner)"
+   }
+  ],
+  "killswitch": [
+   {
+    "widget": "ad-kill",
+    "w": 12
+   },
+   {
+    "widget": "killswitch",
+    "w": 12,
+    "title": "Owner kill switch (Mac mini runner)"
+   }
+  ],
+  "intake": [
+   {
+    "widget": "customer-intake",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   }
+  ],
+  "backups": [
+   {
+    "widget": "ad-backups",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   }
+  ],
+  "account": [
+   {
+    "widget": "ad-account",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   }
+  ],
+  "bugreport": [
+   {
+    "widget": "report-bug",
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 6
+   }
+  ],
+  "backlog": [
+   {
+    "widget": "ad-work",
+    "w": 12,
+    "title": "Your work items"
+   },
+   {
+    "widget": "work-lanes",
+    "w": 12,
+    "title": "Backlog",
+    "opts": {
+     "lane": "backlog"
+    }
+   }
+  ],
+  "active": [
+   {
+    "widget": "work-lanes",
+    "w": 12,
+    "title": "Active",
+    "opts": {
+     "lane": "active"
+    }
+   }
+  ],
+  "done": [
+   {
+    "widget": "work-lanes",
+    "w": 12,
+    "title": "Done",
+    "opts": {
+     "lane": "done"
+    }
+   }
+  ],
+  "status": [
+   {
+    "widget": "ad-usage",
+    "w": 12
+   },
+   {
+    "widget": "ad-runs",
+    "w": 12,
+    "title": "Latest runs",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "metrics-grafana",
+    "w": 12
+   },
+   {
+    "widget": "usage-cost",
+    "w": 12
+   },
+   {
+    "widget": "upscale-usage",
+    "w": 12
+   },
+   {
+    "widget": "training",
+    "w": 12
+   },
+   {
+    "widget": "backup-recovery",
+    "w": 12
+   },
+   {
+    "widget": "incident-timeline",
+    "w": 12
+   }
+  ],
+  "releases": [
+   {
+    "widget": "ad-backups",
+    "w": 12,
+    "title": "This install and updates",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "ad-notes",
+    "w": 12,
+    "title": "Release notes",
+    "opts": {
+     "compact": true
+    }
+   },
+   {
+    "widget": "release-pipeline",
+    "w": 12
+   }
+  ],
+  "brain": [
+   {
+    "widget": "ad-docs",
+    "w": 12
+   },
+   {
+    "widget": "brain-board",
+    "w": 12
+   },
+   {
+    "widget": "brain-graph",
+    "w": 12
+   },
+   {
+    "widget": "brain-catalog",
+    "w": 12
+   },
+   {
+    "widget": "brain-status",
+    "w": 12
+   },
+   {
+    "widget": "brain-consensus",
+    "w": 12
+   },
+   {
+    "widget": "brain-llm-wiki",
+    "w": 12
+   },
+   {
+    "widget": "brain-org",
+    "w": 12
+   },
+   {
+    "widget": "brain-takeaways",
+    "w": 12
+   },
+   {
+    "widget": "brain-library",
+    "w": 12
+   },
+   {
+    "widget": "brain-repos",
+    "w": 12
+   },
+   {
+    "widget": "brain-sources",
+    "w": 12
+   }
+  ],
+  "research": [
+   {
+    "widget": "ad-docs",
+    "w": 12,
+    "title": "Research notes",
+    "opts": {
+     "folder": "research"
+    }
+   },
+   {
+    "widget": "suggestion-box",
+    "w": 12
+   },
+   {
+    "widget": "adoption-radar",
+    "w": 12
+   },
+   {
+    "widget": "investments",
+    "w": 12
+   },
+   {
+    "widget": "where-what",
+    "w": 12
+   }
+  ],
+  "runbook": [
+   {
+    "widget": "ad-runbook",
+    "w": 12
+   },
+   {
+    "widget": "runbook",
+    "w": 12,
+    "title": "Owner runbook"
+   }
+  ],
+  "branding": [
+   {
+    "widget": "branding",
+    "w": 12
+   }
+  ],
+  "upscaler": [
+   {
+    "widget": "ad-upscale",
+    "w": 12,
+    "title": "Prompt upscaler"
+   },
+   {
+    "widget": "handoffs",
+    "w": 12,
+    "title": "AI bridge handoffs"
+   }
+  ],
+  "console": [
+   {
+    "widget": "ad-console",
+    "w": 12,
+    "title": "Console"
+   },
+   {
+    "widget": "conuco-console",
+    "w": 12,
+    "title": "Conuco Console service"
+   }
+  ],
+  "farm": [
+   {
+    "widget": "ad-roster",
+    "w": 12,
+    "title": "Agent roster"
+   },
+   {
+    "widget": "ad-health",
+    "w": 12,
+    "title": "Heartbeats",
+    "opts": {
+     "kinds": [
+      "agent",
+      "schedule"
+     ]
+    }
+   },
+   {
+    "widget": "farm-roster",
+    "w": 12
+   },
+   {
+    "widget": "conuco-tree",
+    "w": 12
+   },
+   {
+    "widget": "scores-promotion",
+    "w": 12
+   }
+  ],
+  "infra": [
+   {
+    "widget": "infra-status",
+    "w": 12
+   }
+  ],
+  "widgets": [
+   {
+    "widget": "ad-picker",
+    "w": 12
+   }
+  ],
+  "roles": [
+   {
+    "widget": "roles-view",
+    "w": 12
+   }
+  ],
+  "onboarding": [
+   {
+    "widget": "cloud-onboarding",
+    "w": 12
+   }
+  ],
+  "bridge": [
+   {
+    "widget": "ai-bridge",
+    "w": 12
+   },
+   {
+    "widget": "shadow-scores",
+    "w": 12
+   }
+  ],
+  "friends": [
+   {
+    "widget": "friends-onboarding",
+    "w": 12
+   }
+  ],
+  "sites": [
+   {
+    "widget": "site-control",
+    "w": 12
+   }
+  ],
+  "updates": [
+   {
+    "widget": "updates",
+    "w": 12
+   }
+  ],
+  "accounts": [
+   {
+    "widget": "accounts",
+    "w": 12
+   }
+  ]
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "id": "ad-connectors",
+ "title": "Connectors",
+ "version": "1.0.0",
+ "page": "connectors",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "ad_connectors"
+ ],
+ "entry": "widget.js",
+ "description": "MCP servers and tools your agents may use: a local program (stdio) or a URL (http), and which agents get each one. Keys are environment variable names only.",
+ "pages": [
+  "connectors"
+ ]
+}

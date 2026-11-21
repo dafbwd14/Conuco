@@ -1,0 +1,20 @@
+{
+ "id": "metrics-grafana",
+ "title": "Metrics (Grafana)",
+ "version": "1.2.0",
+ "page": "status",
+ "tag": "external",
+ "size": {
+  "w": 12,
+  "h": 13
+ },
+ "refresh_s": 60,
+ "data": [
+  "metrics"
+ ],
+ "entry": "widget.js",
+ "pages": [
+  "status",
+  "health-summary"
+ ]
+}

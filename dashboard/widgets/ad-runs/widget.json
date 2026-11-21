@@ -1,0 +1,20 @@
+{
+ "id": "ad-runs",
+ "title": "Runs",
+ "version": "1.0.0",
+ "page": "runs",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 15,
+ "data": [
+  "ad_runs"
+ ],
+ "entry": "widget.js",
+ "description": "Every agent run: counts by result first, then one line per agent with its last run and Run now. A run's output opens on click.",
+ "pages": [
+  "runs"
+ ]
+}

@@ -1,0 +1,18 @@
+{
+ "id": "ad-account",
+ "title": "Account",
+ "version": "1.0.0",
+ "page": "account",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 600,
+ "data": [],
+ "entry": "widget.js",
+ "description": "The one admin account: change its password (the current one first) and sign out everywhere.",
+ "pages": [
+  "account"
+ ]
+}

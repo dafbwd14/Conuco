@@ -1,0 +1,17 @@
+{
+ "id": "infra-status",
+ "title": "Infrastructure as code: where each gap stands",
+ "version": "1.0.0",
+ "page": "infra",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 9
+ },
+ "refresh_s": 300,
+ "data": [
+  "infra"
+ ],
+ "entry": "widget.js",
+ "description": "Each infrastructure-as-code item: done, partial, gap or decision, with its evidence."
+}

@@ -1,0 +1,20 @@
+{
+ "id": "ad-approvals",
+ "title": "Approvals",
+ "version": "1.0.0",
+ "page": "approve",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 20,
+ "data": [
+  "ad_approvals"
+ ],
+ "entry": "widget.js",
+ "description": "Questions your agents wait on. Approve or reject each one; the answer is written where the agent reads it. Decided ones are counted, the list opens on click.",
+ "pages": [
+  "approve"
+ ]
+}

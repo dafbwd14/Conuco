@@ -1,0 +1,16 @@
+{
+ "id": "investments",
+ "title": "Investments",
+ "version": "2.1.0",
+ "page": "research",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 5
+ },
+ "refresh_s": 300,
+ "data": [
+  "holdings"
+ ],
+ "entry": "widget.js"
+}

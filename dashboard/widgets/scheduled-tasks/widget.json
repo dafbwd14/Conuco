@@ -1,0 +1,20 @@
+{
+ "id": "scheduled-tasks",
+ "title": "Scheduled tasks on this machine",
+ "version": "1.0.0",
+ "page": "jobs",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "jobs"
+ ],
+ "entry": "widget.js",
+ "description": "Every com.conuco launchd job on this machine: loaded or held, last outcome, next run. Cloud scheduled tasks live in your AI apps and are not listed here.",
+ "pages": [
+  "jobs"
+ ]
+}

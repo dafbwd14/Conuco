@@ -1,0 +1,1431 @@
+[
+ {
+  "id": "accounts",
+  "title": "Sign-in accounts",
+  "version": "1.0.0",
+  "page": "accounts",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 0,
+  "data": [],
+  "entry": "widget.js",
+  "description": "Local sign-in accounts: counts by role first, the accounts behind a click; an owner adds, removes and resets them. Passwords are never shown or stored in the clear.",
+  "pages": [
+   "accounts"
+  ]
+ },
+ {
+  "id": "ad-account",
+  "title": "Account",
+  "version": "1.0.0",
+  "page": "account",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 600,
+  "data": [],
+  "entry": "widget.js",
+  "description": "The one admin account: change its password (the current one first) and sign out everywhere.",
+  "pages": [
+   "account"
+  ]
+ },
+ {
+  "id": "ad-activity",
+  "title": "Activity log",
+  "version": "1.0.0",
+  "page": "activity",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 30,
+  "data": [
+   "ad_activity"
+  ],
+  "entry": "widget.js",
+  "description": "What happened, newest first: agent actions and every change made in Settings, with who did it. Counts and the latest few first; the whole log opens on click.",
+  "pages": [
+   "activity"
+  ]
+ },
+ {
+  "id": "ad-agents",
+  "title": "Agents",
+  "version": "1.0.0",
+  "page": "agents",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "ad_agents"
+  ],
+  "entry": "widget.js",
+  "description": "Each agent in ~/.conuco/agents: turn it on or off and say what it may do. New agents start off. The runner enforces on/off and the kill switch; permissions are passed to the agent to keep to.",
+  "pages": [
+   "agents"
+  ]
+ },
+ {
+  "id": "ad-approvals",
+  "title": "Approvals",
+  "version": "1.0.0",
+  "page": "approve",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 20,
+  "data": [
+   "ad_approvals"
+  ],
+  "entry": "widget.js",
+  "description": "Questions your agents wait on. Approve or reject each one; the answer is written where the agent reads it. Decided ones are counted, the list opens on click.",
+  "pages": [
+   "approve"
+  ]
+ },
+ {
+  "id": "ad-backups",
+  "title": "Backups and updates",
+  "version": "1.0.0",
+  "page": "backups",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 120,
+  "data": [
+   "ad_backups"
+  ],
+  "entry": "widget.js",
+  "description": "Back up ~/.conuco (settings, agents, runs, lessons) in one click; restore from the command line. The running version and its release notes are here too.",
+  "pages": [
+   "backups"
+  ]
+ },
+ {
+  "id": "ad-connectors",
+  "title": "Connectors",
+  "version": "1.0.0",
+  "page": "connectors",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "ad_connectors"
+  ],
+  "entry": "widget.js",
+  "description": "MCP servers and tools your agents may use: a local program (stdio) or a URL (http), and which agents get each one. Keys are environment variable names only.",
+  "pages": [
+   "connectors"
+  ]
+ },
+ {
+  "id": "ad-console",
+  "title": "Console",
+  "version": "1.0.0",
+  "page": "console",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 300,
+  "data": [
+   "ad_console"
+  ],
+  "entry": "widget.js",
+  "description": "Chat with your own model. The conversation lives in the page; the dashboard logs counts, never the text.",
+  "pages": [
+   "console"
+  ]
+ },
+ {
+  "id": "ad-docs",
+  "title": "Docs",
+  "version": "1.0.0",
+  "page": "brain",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 120,
+  "data": [
+   "ad_docs"
+  ],
+  "entry": "widget.js",
+  "description": "Your notes in ~/.conuco/docs by shelf, and the guides that ship with Conuco. Counts first; a note opens in the details panel.",
+  "pages": [
+   "brain"
+  ]
+ },
+ {
+  "id": "ad-guardrails",
+  "title": "Guardrails",
+  "version": "1.0.0",
+  "page": "guardrails",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 120,
+  "data": [
+   "ad_guardrails"
+  ],
+  "entry": "widget.js",
+  "description": "Pick Low, Medium or High; you can tighten a level, never go below its floor. Each guardrail says whether the dashboard enforces it or it is advisory (written to guardrails.json for agents to follow).",
+  "pages": [
+   "guardrails"
+  ]
+ },
+ {
+  "id": "ad-health",
+  "title": "Health",
+  "version": "1.0.0",
+  "page": "addons",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 30,
+  "data": [
+   "ad_health"
+  ],
+  "entry": "widget.js",
+  "description": "Every add-on with its state: models, agents, connectors, schedules, plus the scheduler, kill switch, disk and backup age. Problems first; last check, last error and response time on click.",
+  "pages": [
+   "addons"
+  ]
+ },
+ {
+  "id": "ad-help",
+  "title": "How it works",
+  "version": "1.0.0",
+  "page": "help",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 3600,
+  "data": [
+   "ad_help"
+  ],
+  "entry": "widget.js",
+  "description": "Help: how each page works, connecting models and agents, the agent format, guardrails, backups, updates and your account. Topics first; each opens on click.",
+  "pages": [
+   "help"
+  ]
+ },
+ {
+  "id": "ad-home",
+  "title": "Status",
+  "version": "1.0.0",
+  "page": "home",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 20,
+  "data": [
+   "ad_home"
+  ],
+  "entry": "widget.js",
+  "description": "Counts first: models up and down, agents on and failing, runs that failed in the last 24 hours, approvals waiting, the last backup and the kill switch. Each tile opens its page.",
+  "pages": [
+   "home"
+  ]
+ },
+ {
+  "id": "ad-kill",
+  "title": "Kill switch",
+  "version": "1.0.0",
+  "page": "killswitch",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 10,
+  "data": [
+   "ad_kill"
+  ],
+  "entry": "widget.js",
+  "description": "One button stops every run the dashboard started on this machine and refuses new ones, scheduled or Run now. Agents that follow the contract check it before each action.",
+  "pages": [
+   "killswitch"
+  ]
+ },
+ {
+  "id": "ad-lessons",
+  "title": "Lessons",
+  "version": "1.0.0",
+  "page": "lessons",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "ad_lessons"
+  ],
+  "entry": "widget.js",
+  "description": "Lessons your agents propose. Adopt or reject each one; adopted lessons are what agents should follow. Counts first.",
+  "pages": [
+   "lessons"
+  ]
+ },
+ {
+  "id": "ad-models",
+  "title": "Models",
+  "version": "1.0.0",
+  "page": "models",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "ad_models"
+  ],
+  "entry": "widget.js",
+  "description": "Model endpoints: Ollama or any OpenAI-compatible URL. Test the connection and pick a default. Keys are never stored: give the name of an environment variable that holds it.",
+  "pages": [
+   "models"
+  ]
+ },
+ {
+  "id": "ad-notes",
+  "title": "Release notes",
+  "version": "1.0.0",
+  "page": "notes",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 3600,
+  "data": [
+   "ad_backups"
+  ],
+  "entry": "widget.js",
+  "description": "What changed in each version: the running version first, older ones on click.",
+  "pages": [
+   "notes"
+  ]
+ },
+ {
+  "id": "ad-picker",
+  "title": "Widgets",
+  "version": "1.0.0",
+  "page": "widgets",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "ad_picks"
+  ],
+  "entry": "widget.js",
+  "description": "Every widget ships; pick the ones you want on your pages. The core pages are always on.",
+  "pages": [
+   "widgets"
+  ]
+ },
+ {
+  "id": "ad-roster",
+  "title": "Agent roster",
+  "version": "1.0.0",
+  "page": "farm",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "ad_roster"
+  ],
+  "entry": "widget.js",
+  "description": "Every agent at a glance: awake, on or off, what it waits on, its open work and its lessons.",
+  "pages": [
+   "farm"
+  ]
+ },
+ {
+  "id": "ad-runbook",
+  "title": "Runbook",
+  "version": "1.0.0",
+  "page": "runbook",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 120,
+  "data": [
+   "ad_runbook"
+  ],
+  "entry": "widget.js",
+  "description": "Built from this install: how to start, stop, update and restore, what runs and when, and the guides on disk.",
+  "pages": [
+   "runbook"
+  ]
+ },
+ {
+  "id": "ad-runs",
+  "title": "Runs",
+  "version": "1.0.0",
+  "page": "runs",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 15,
+  "data": [
+   "ad_runs"
+  ],
+  "entry": "widget.js",
+  "description": "Every agent run: counts by result first, then one line per agent with its last run and Run now. A run's output opens on click.",
+  "pages": [
+   "runs"
+  ]
+ },
+ {
+  "id": "ad-schedules",
+  "title": "Schedules",
+  "version": "1.0.0",
+  "page": "schedules",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 30,
+  "data": [
+   "ad_schedules"
+  ],
+  "entry": "widget.js",
+  "description": "Conuco's own scheduler: run an agent every so many minutes while the dashboard is running. No cron, launchd or systemd needed. The kill switch pauses all of it.",
+  "pages": [
+   "schedules"
+  ]
+ },
+ {
+  "id": "ad-upscale",
+  "title": "Prompt upscaler",
+  "version": "1.0.0",
+  "page": "upscaler",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "ad_upscale",
+   "ad_addons"
+  ],
+  "entry": "widget.js",
+  "description": "A rough idea goes in; your own model rewrites it as one clear prompt. Copy it, or put it on your Backlog.",
+  "pages": [
+   "upscaler"
+  ]
+ },
+ {
+  "id": "ad-usage",
+  "title": "Runs and usage",
+  "version": "1.0.0",
+  "page": "status",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "ad_usage"
+  ],
+  "entry": "widget.js",
+  "description": "How much each agent ran in the last 14 days: runs, failures and run time, per day. Counts first.",
+  "pages": [
+   "status"
+  ]
+ },
+ {
+  "id": "ad-welcome",
+  "title": "Welcome",
+  "version": "1.0.0",
+  "page": "home",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "ad_onboarding",
+   "ad_models",
+   "ad_agents",
+   "ad_picks"
+  ],
+  "entry": "widget.js",
+  "description": "The setup guide on first sign-in: your admin account, a model, an agent and the guardrails, then Home. Settings, Users and sign-in opens it again.",
+  "pages": [
+   "home"
+  ]
+ },
+ {
+  "id": "ad-work",
+  "title": "Work items",
+  "version": "1.0.0",
+  "page": "backlog",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "ad_work"
+  ],
+  "entry": "widget.js",
+  "description": "Add your own work items and move them between Backlog, Active and Done. Agents add theirs to their work folder.",
+  "pages": [
+   "backlog"
+  ]
+ },
+ {
+  "id": "adoption-radar",
+  "title": "The seed bed",
+  "version": "1.5.0",
+  "page": "research",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 9
+  },
+  "refresh_s": 600,
+  "data": [
+   "adoption"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "ai-bridge",
+  "title": "AI bridge: connections and shadow settings",
+  "version": "1.1.0",
+  "page": "bridge",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 7
+  },
+  "refresh_s": 120,
+  "data": [
+   "bridge"
+  ],
+  "entry": "widget.js",
+  "description": "How the local models connect to the other AIs, and how shadow mode runs."
+ },
+ {
+  "id": "approval-summary",
+  "title": "Approval queue",
+  "version": "1.0.0",
+  "page": "workbench-summary",
+  "tag": "internal",
+  "size": {
+   "w": 6,
+   "h": 4
+  },
+  "refresh_s": 60,
+  "data": [
+   "queue"
+  ],
+  "entry": "widget.js",
+  "description": "Summary of QUEUE.md for the Workbench summary: how many items wait on Owner, how many are held, and the oldest waiting ones. Deciding stays on the Approval queue tab.",
+  "pages": [
+   "workbench-summary"
+  ]
+ },
+ {
+  "id": "backup-recovery",
+  "title": "Backup and recovery",
+  "version": "1.1.0",
+  "page": "status",
+  "tag": "external",
+  "size": {
+   "w": 6,
+   "h": 3
+  },
+  "refresh_s": 300,
+  "data": [
+   "hardware"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "brain-board",
+  "title": "Brain instrument board",
+  "version": "1.6.7",
+  "page": "brain",
+  "pages": [
+   "home",
+   "brain"
+  ],
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 12
+  },
+  "refresh_s": 60,
+  "data": [
+   "brain_board",
+   "brain_activity",
+   "brain_index",
+   "knowledge",
+   "brain_graph"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "brain-catalog",
+  "title": "Brain catalog",
+  "version": "1.4.1",
+  "page": "brain",
+  "pages": [
+   "home",
+   "brain"
+  ],
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 10
+  },
+  "refresh_s": 300,
+  "data": [
+   "brain_index",
+   "brain_graph",
+   "brain_activity",
+   "knowledge"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "brain-consensus",
+  "title": "Where the field agrees",
+  "version": "1.1.0",
+  "page": "brain",
+  "tag": "internal",
+  "size": {
+   "w": 6,
+   "h": 4
+  },
+  "refresh_s": 3600,
+  "data": [
+   "brain_rd"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "brain-graph",
+  "title": "Research roots",
+  "version": "1.5.0",
+  "page": "brain",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 8
+  },
+  "refresh_s": 3600,
+  "data": [
+   "brain_rd"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "brain-library",
+  "title": "Indexing model: the library",
+  "version": "1.1.0",
+  "page": "brain",
+  "tag": "internal",
+  "size": {
+   "w": 6,
+   "h": 5
+  },
+  "refresh_s": 300,
+  "data": [
+   "brain_rd",
+   "brain"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "brain-llm-wiki",
+  "title": "Core pattern: LLM wiki",
+  "version": "1.1.0",
+  "page": "brain",
+  "tag": "internal",
+  "size": {
+   "w": 6,
+   "h": 5
+  },
+  "refresh_s": 3600,
+  "data": [
+   "brain_rd"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "brain-org",
+  "title": "Org-scale version (Meta)",
+  "version": "1.1.0",
+  "page": "brain",
+  "tag": "internal",
+  "size": {
+   "w": 6,
+   "h": 5
+  },
+  "refresh_s": 3600,
+  "data": [
+   "brain_rd"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "brain-repos",
+  "title": "Repo matrix",
+  "version": "1.1.0",
+  "page": "brain",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 3600,
+  "data": [
+   "brain_rd"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "brain-sources",
+  "title": "Sources",
+  "version": "1.1.0",
+  "page": "brain",
+  "tag": "internal",
+  "size": {
+   "w": 6,
+   "h": 5
+  },
+  "refresh_s": 3600,
+  "data": [
+   "brain_rd"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "brain-status",
+  "title": "Brain status",
+  "version": "1.1.0",
+  "page": "brain",
+  "tag": "internal",
+  "size": {
+   "w": 6,
+   "h": 4
+  },
+  "refresh_s": 60,
+  "data": [
+   "brain"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "brain-takeaways",
+  "title": "What Conuco should take",
+  "version": "1.1.0",
+  "page": "brain",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 3600,
+  "data": [
+   "brain_rd"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "branding",
+  "title": "Branding",
+  "version": "1.0.0",
+  "page": "branding",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 600,
+  "data": [
+   "branding"
+  ],
+  "entry": "widget.js",
+  "description": "The name on the header, the line under it and the tab title for this instance (~/.conuco/brand.json).",
+  "pages": [
+   "branding"
+  ]
+ },
+ {
+  "id": "cloud-onboarding",
+  "title": "Cloud AI sign-in checklist",
+  "version": "1.0.0",
+  "page": "onboarding",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 7
+  },
+  "refresh_s": 300,
+  "data": [
+   "onboarding"
+  ],
+  "entry": "widget.js",
+  "description": "Guided sign-in for each cloud AI: you sign in on the provider's own page; nothing secret is kept here."
+ },
+ {
+  "id": "conuco-console",
+  "title": "Conuco Console",
+  "version": "1.2.0",
+  "page": "console",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 8
+  },
+  "refresh_s": 20,
+  "data": [
+   "console"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "conuco-tree",
+  "title": "Conuco tree",
+  "version": "2.3.1",
+  "page": "farm",
+  "tag": "external",
+  "size": {
+   "w": 12,
+   "h": 7
+  },
+  "refresh_s": 60,
+  "data": [
+   "tree",
+   "graph",
+   "knowledge",
+   "board_meta",
+   "hardware",
+   "ollama",
+   "brain_canopy"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "customer-intake",
+  "title": "Customer intake",
+  "version": "1.0.0",
+  "page": "intake",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 600,
+  "data": [
+   "core_intake"
+  ],
+  "entry": "widget.js",
+  "description": "Owner's onboarding tool. Fill it in together, or send the customer the answers file and import what comes back. Builds one instance config file and the system admin panels from it; deploy only on a passing discovery.",
+  "pages": [
+   "intake"
+  ]
+ },
+ {
+  "id": "farm-roster",
+  "title": "Bot roster and self-reports",
+  "version": "1.1.0",
+  "page": "farm",
+  "tag": "external",
+  "size": {
+   "w": 12,
+   "h": 5
+  },
+  "refresh_s": 300,
+  "data": [
+   "tree",
+   "cards"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "friends-onboarding",
+  "title": "Friends onboarding",
+  "version": "1.0.0",
+  "page": "friends",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 600,
+  "data": [
+   "core_intake"
+  ],
+  "entry": "widget.js",
+  "description": "For engineering friends in the lessons exchange: a one-page summary of what Conuco is, then a lighter intake. Their copy starts with the published lessons only.",
+  "pages": [
+   "friends"
+  ]
+ },
+ {
+  "id": "guardrails",
+  "title": "Guardrails",
+  "version": "1.0.0",
+  "page": "guardrails",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 600,
+  "data": [
+   "guardrails"
+  ],
+  "entry": "widget.js",
+  "description": "Low, Medium and High presets over the floor. The floor is always on; an admin can tighten a preset, never loosen it.",
+  "pages": [
+   "guardrails"
+  ]
+ },
+ {
+  "id": "handoffs",
+  "title": "Handoffs and shadow copies",
+  "version": "1.1.0",
+  "page": "handoffs",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "handoffs"
+  ],
+  "entry": "widget.js",
+  "description": "Handoffs running on this site and the sealed shadow copies, counts only; upscale a prompt with the local model and send it to an AI app."
+ },
+ {
+  "id": "health-summary",
+  "title": "Lanes, infra and release",
+  "version": "1.1.0",
+  "page": "health-summary",
+  "tag": "internal",
+  "size": {
+   "w": 6,
+   "h": 4
+  },
+  "refresh_s": 60,
+  "data": [
+   "lanes",
+   "infra",
+   "release"
+  ],
+  "entry": "widget.js",
+  "description": "Health summary: bots awake or off, lane scores below the bar, infra items not done, and the release on each site. Each count opens its tab.",
+  "pages": [
+   "health-summary"
+  ]
+ },
+ {
+  "id": "incident-timeline",
+  "title": "Incident timeline",
+  "version": "1.1.0",
+  "page": "status",
+  "tag": "external",
+  "size": {
+   "w": 6,
+   "h": 5
+  },
+  "refresh_s": 300,
+  "data": [
+   "incidents",
+   "register"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "infra-status",
+  "title": "Infrastructure as code: where each gap stands",
+  "version": "1.0.0",
+  "page": "infra",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 9
+  },
+  "refresh_s": 300,
+  "data": [
+   "infra"
+  ],
+  "entry": "widget.js",
+  "description": "Each infrastructure-as-code item: done, partial, gap or decision, with its evidence."
+ },
+ {
+  "id": "investments",
+  "title": "Investments",
+  "version": "2.1.0",
+  "page": "research",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 5
+  },
+  "refresh_s": 300,
+  "data": [
+   "holdings"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "killswitch",
+  "title": "Kill switch",
+  "version": "1.0.0",
+  "page": "killswitch",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 20,
+  "data": [
+   "killswitch"
+  ],
+  "entry": "widget.js",
+  "description": "One button stops everything this machine runs: runner actions (pushes, installs, commits, job starts) and every runner-managed launchd job. Jobs come back one at a time. Bots, email and cloud scheduled tasks are listed for the steps this switch cannot reach.",
+  "pages": [
+   "killswitch"
+  ]
+ },
+ {
+  "id": "lessons-queue",
+  "title": "Lessons queue",
+  "version": "1.0.0",
+  "page": "lessons-queue",
+  "tag": "internal",
+  "size": {
+   "w": 6,
+   "h": 4
+  },
+  "refresh_s": 300,
+  "data": [
+   "lessons_queue"
+  ],
+  "entry": "widget.js",
+  "description": "Lessons waiting in board/lessons-pending to be filed on the Brain shelf: how many, how old, the alarm state and the recent merge results. Counts first; the oldest few open their details. Read from db/lessons.json, written by farm_watch health.",
+  "pages": [
+   "workbench-summary",
+   "lessons-queue"
+  ]
+ },
+ {
+  "id": "lessons-rules",
+  "title": "The Growing Pains",
+  "version": "2.2.0",
+  "page": "lessons",
+  "tag": "external",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 300,
+  "data": [
+   "lessons"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "library-summary",
+  "title": "What the Library holds",
+  "version": "1.0.1",
+  "page": "library-summary",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 3
+  },
+  "refresh_s": 300,
+  "data": [
+   "lessons",
+   "brain_index_summary",
+   "adoption",
+   "notes"
+  ],
+  "entry": "widget.js",
+  "description": "Library summary under the Brain tree: lessons and rule breaks this week, Brain items by section, research ideas and adoptions, the running release. Each count opens its tab.",
+  "pages": [
+   "library-summary"
+  ]
+ },
+ {
+  "id": "metrics-grafana",
+  "title": "Metrics (Grafana)",
+  "version": "1.2.0",
+  "page": "status",
+  "tag": "external",
+  "size": {
+   "w": 12,
+   "h": 13
+  },
+  "refresh_s": 60,
+  "data": [
+   "metrics"
+  ],
+  "entry": "widget.js",
+  "pages": [
+   "status",
+   "health-summary"
+  ]
+ },
+ {
+  "id": "release-notes",
+  "title": "Release notes",
+  "version": "1.0.0",
+  "page": "notes",
+  "tag": "public",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "notes"
+  ],
+  "entry": "widget.js",
+  "description": "The dashboard's own CHANGELOG, newest first; the running version is marked.",
+  "pages": [
+   "notes"
+  ]
+ },
+ {
+  "id": "release-pipeline",
+  "title": "Release pipeline and outsites",
+  "version": "1.1.0",
+  "page": "releases",
+  "tag": "external",
+  "size": {
+   "w": 12,
+   "h": 4
+  },
+  "refresh_s": 120,
+  "data": [
+   "release",
+   "outsites"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "report-bug",
+  "title": "Report a bug",
+  "version": "1.0.0",
+  "page": "bugreport",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 0,
+  "data": [],
+  "entry": "widget.js",
+  "description": "Builds a scrubbed bug report on request, shows all of it, and then opens it as a filled-in GitHub issue or saves it as a file, only when you say so. The dashboard never sends it itself.",
+  "pages": [
+   "bugreport"
+  ]
+ },
+ {
+  "id": "roles-view",
+  "title": "Users and roles",
+  "version": "1.0.0",
+  "page": "roles",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "roles"
+  ],
+  "entry": "widget.js",
+  "description": "Every role, the product it belongs to, its scope and the tabs it sees, plus the command view rollup on synthetic records.",
+  "pages": [
+   "roles"
+  ]
+ },
+ {
+  "id": "runbook",
+  "title": "Runbook (auto-built)",
+  "version": "1.0.0",
+  "page": "runbook",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "runbook"
+  ],
+  "entry": "widget.js",
+  "description": "Built from this install on every refresh: the sites and their branches, the scheduled jobs, the procedures and the docs on disk.",
+  "pages": [
+   "runbook"
+  ]
+ },
+ {
+  "id": "scheduled-tasks",
+  "title": "Scheduled tasks on this machine",
+  "version": "1.0.0",
+  "page": "jobs",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "jobs"
+  ],
+  "entry": "widget.js",
+  "description": "Every com.conuco launchd job on this machine: loaded or held, last outcome, next run. Cloud scheduled tasks live in your AI apps and are not listed here.",
+  "pages": [
+   "jobs"
+  ]
+ },
+ {
+  "id": "scores-promotion",
+  "title": "Scores and promotion",
+  "version": "1.3.0",
+  "page": "farm",
+  "tag": "external",
+  "size": {
+   "w": 12,
+   "h": 5
+  },
+  "refresh_s": 300,
+  "data": [
+   "cards",
+   "roster",
+   "tree"
+  ],
+  "entry": "widget.js",
+  "pages": [
+   "farm",
+   "health-summary"
+  ]
+ },
+ {
+  "id": "shadow-scores",
+  "title": "Shadow mode: reveal, scores and the Taino ladder",
+  "version": "1.0.0",
+  "page": "bridge",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 7
+  },
+  "refresh_s": 120,
+  "data": [
+   "bridge"
+  ],
+  "entry": "widget.js",
+  "description": "Sealed blind copies, revealed and scored at the end of each period; promotions decided by Owner.",
+  "pages": [
+   "bridge"
+  ]
+ },
+ {
+  "id": "site-control",
+  "title": "Sites: health, versions and promotion",
+  "version": "1.1.0",
+  "page": "sites",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 9
+  },
+  "refresh_s": 30,
+  "data": [
+   "sites",
+   "deployments"
+  ],
+  "entry": "widget.js",
+  "description": "Admin control plane: the four sites, their running versions and Git promotion dev to pre-prod to prod."
+ },
+ {
+  "id": "suggestion-box",
+  "title": "The Seeds",
+  "version": "1.1.0",
+  "page": "research",
+  "tag": "external",
+  "size": {
+   "w": 6,
+   "h": 5
+  },
+  "refresh_s": 120,
+  "data": [
+   "suggestions"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "training",
+  "title": "Training",
+  "version": "1.1.0",
+  "page": "status",
+  "tag": "external",
+  "size": {
+   "w": 6,
+   "h": 4
+  },
+  "refresh_s": 60,
+  "data": [
+   "training",
+   "ollama"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "updates",
+  "title": "Updates",
+  "version": "1.0.0",
+  "page": "updates",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 600,
+  "data": [
+   "updates"
+  ],
+  "entry": "widget.js",
+  "description": "Running version, release notice, channel, check day and maintenance window, and the rollback target. Nothing installs automatically.",
+  "pages": [
+   "updates"
+  ]
+ },
+ {
+  "id": "upscale-usage",
+  "title": "Prompt upscaling: raw and upscaled tokens",
+  "version": "1.1.0",
+  "page": "status",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 4
+  },
+  "refresh_s": 120,
+  "data": [
+   "upscale"
+  ],
+  "entry": "widget.js",
+  "description": "Every prompt the local model upscales, with its raw and upscaled token counts, and whether it was sent to an AI app.",
+  "pages": [
+   "status"
+  ]
+ },
+ {
+  "id": "usage-cost",
+  "title": "Usage and cost",
+  "version": "1.2.0",
+  "page": "status",
+  "tag": "external",
+  "size": {
+   "w": 12,
+   "h": 5
+  },
+  "refresh_s": 300,
+  "data": [
+   "usage",
+   "ollama"
+  ],
+  "entry": "widget.js",
+  "pages": [
+   "status",
+   "health-summary"
+  ]
+ },
+ {
+  "id": "where-what",
+  "title": "What is where",
+  "version": "1.1.0",
+  "page": "research",
+  "tag": "external",
+  "size": {
+   "w": 6,
+   "h": 5
+  },
+  "refresh_s": 600,
+  "data": [
+   "register"
+  ],
+  "entry": "widget.js"
+ },
+ {
+  "id": "work-lanes",
+  "title": "Work lanes",
+  "version": "1.0.0",
+  "page": "backlog",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 6
+  },
+  "refresh_s": 60,
+  "data": [
+   "cards"
+  ],
+  "entry": "widget.js",
+  "description": "Backlog, Active and Done from the board cards updated in the last 30 days. The tab decides the lane; the same widget serves all three.",
+  "pages": [
+   "backlog",
+   "active",
+   "done"
+  ]
+ }
+]

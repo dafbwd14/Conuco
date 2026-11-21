@@ -1,0 +1,21 @@
+{
+ "id": "lessons-queue",
+ "title": "Lessons queue",
+ "version": "1.0.0",
+ "page": "lessons-queue",
+ "tag": "internal",
+ "size": {
+  "w": 6,
+  "h": 4
+ },
+ "refresh_s": 300,
+ "data": [
+  "lessons_queue"
+ ],
+ "entry": "widget.js",
+ "description": "Lessons waiting in board/lessons-pending to be filed on the Brain shelf: how many, how old, the alarm state and the recent merge results. Counts first; the oldest few open their details. Read from db/lessons.json, written by farm_watch health.",
+ "pages": [
+  "workbench-summary",
+  "lessons-queue"
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "id": "ad-picker",
+ "title": "Widgets",
+ "version": "1.0.0",
+ "page": "widgets",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "ad_picks"
+ ],
+ "entry": "widget.js",
+ "description": "Every widget ships; pick the ones you want on your pages. The core pages are always on.",
+ "pages": [
+  "widgets"
+ ]
+}

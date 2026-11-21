@@ -1,0 +1,17 @@
+{
+ "id": "handoffs",
+ "title": "Handoffs and shadow copies",
+ "version": "1.1.0",
+ "page": "handoffs",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 6
+ },
+ "refresh_s": 60,
+ "data": [
+  "handoffs"
+ ],
+ "entry": "widget.js",
+ "description": "Handoffs running on this site and the sealed shadow copies, counts only; upscale a prompt with the local model and send it to an AI app."
+}
