@@ -49,6 +49,14 @@ The farm runs on Grok Bot, Claude, ChatGPT, Gemini, Perplexity and Cursor, with 
 
 Everything here has been sanitized and approved before release.
 
+## Conuco Dashboard
+
+The [dashboard](dashboard/) is the single place where an owner sees the work and approves what matters. Run it on your own machine with Python 3, no installs and no account. Version 1.40.0, Apache 2.0 license.
+
+- **Start here:** [dashboard/README.md](dashboard/README.md) covers what you need, how to check the package, how to run it, your agents, guardrails, backups and updates.
+- **Build your own agents:** [the agent contract](dashboard/docs/AGENT-CONTRACT.md) and [the agent data contract](dashboard/docs/AGENT-DATA-CONTRACT.md).
+- **Bring any AI you like.** The dashboard works with the model and tools you choose.
+
 ## Lessons exchange
 
 We trade lessons with partner ecosystems. Each partner shares what they learned, and everyone's farm gets better. If you run your own agent team and want to take part, open an issue titled **Lessons exchange** and tell us a little about your setup.
