@@ -1,7 +1,12 @@
 # Conuco Dashboard (tester package) changelog
 
 ## SUMMARY
-Version 1.40.0, dated 2026-11-20, is the current version. Version 1.39.1, also dated 2026-11-20, was the first tester package.
+Version 1.40.3, dated 2026-11-21, is the current version. Version 1.39.1, dated 2026-11-20, was the first tester package.
+
+## 1.40.3 (2026-11-21)
+- The Library tree and knowledge panels no longer hang: each is built once in the background and shared. Right after a start they may say "not available" for a moment; they fill in on a later refresh once the library index is ready.
+- Help says plainly what leaves the machine. Stock quotes stay off unless you start with CONUCO_QUOTES=1.
+- Report a bug: read the report, then save it as a file or copy it into a GitHub issue. The dashboard sends nothing itself.
 
 ## 1.40.0 (2026-11-20)
 The adopter edition: one dashboard for the agents on your own machine.

@@ -51,9 +51,9 @@ Everything here has been sanitized and approved before release.
 
 ## Conuco Dashboard
 
-The [dashboard](dashboard/) is the single place where an owner sees the work and approves what matters. Run it on your own machine with Python 3, no installs and no account. Version 1.40.0, Apache 2.0 license.
+The [dashboard](dashboard/) is the one place where you see the work and approve what matters. It runs on your own Linux or macOS machine with Python 3.9 or newer, and you need nothing else to install. Version 1.40.3, Apache License 2.0.
 
-- **Start here:** [dashboard/README.md](dashboard/README.md) covers what you need, how to check the package, how to run it, your agents, guardrails, backups and updates.
+- **Start here:** [dashboard/README.md](dashboard/README.md) covers what you need, how to check the package, how to run it, and how to use agents, guardrails, backups, and updates.
 - **Build your own agents:** [the agent contract](dashboard/docs/AGENT-CONTRACT.md) and [the agent data contract](dashboard/docs/AGENT-DATA-CONTRACT.md).
 - **Bring any AI you like.** The dashboard works with the model and tools you choose.
 

@@ -2,7 +2,7 @@
 
 ## SUMMARY
 Conuco is one dashboard for the AI agents you run on your own machine. It shows what waits on you, what ran, what happened, and the settings that keep it safe.
-This is the **adopter package**, open source under the Apache License 2.0 (see LICENSE). You may run it, change it and share it under that license. It is early software: try it on a machine where a mistake costs little, and keep backups.
+This is open-source software under the Apache License 2.0 (see LICENSE). You may run it, change it, and share it under that license. It is early software: try it on a machine where a mistake costs little, and keep backups.
 You need Linux or macOS, Python 3.9 or newer, and about 50 MB of disk. Windows is not supported.
 
 ## WHAT YOU NEED
@@ -11,7 +11,7 @@ You need Linux or macOS, Python 3.9 or newer, and about 50 MB of disk. Windows i
 - About 50 MB of disk.
 
 ## CHECK THE PACKAGE
-`SHA256SUMS.txt` lists every file. When the package comes with `SHA256SUMS.sig.txt` and `allowed_signers.txt`, `run-tester.sh` also checks the release signature with `ssh-keygen` (OpenSSH 8.1 or newer) and refuses a package whose signature does not match. By hand:
+`SHA256SUMS.txt` lists every file. When the package comes with `SHA256SUMS.sig.txt` and `allowed_signers.txt`, `run-tester.sh` also checks the release signature with `ssh-keygen` (OpenSSH 8.1 or newer) and refuses a package whose signature does not match. To check it by hand:
 
 ```
 ssh-keygen -Y verify -f allowed_signers.txt -I release-signer -n dashboard-release -s SHA256SUMS.sig.txt < SHA256SUMS.txt
@@ -22,7 +22,7 @@ ssh-keygen -Y verify -f allowed_signers.txt -I release-signer -n dashboard-relea
 bash run-tester.sh            # checks the files, runs the self-test, starts on http://127.0.0.1:8770
 ```
 
-Open http://127.0.0.1:8770 in a browser on the same machine. The first visit asks you to create the **admin account** (a name and a password of at least 12 characters). That can only be done on the machine the dashboard runs on, and there is one admin account. Change its password or sign out of every browser under **Settings, Users and sign-in**. Passwords are stored only as salted hashes in `~/.conuco/accounts.json` (readable by you alone).
+Open http://127.0.0.1:8770 in a browser on the same machine. The first visit asks you to create the **admin account** (a name and a password of at least 12 characters). You can only do this on the machine where the dashboard runs, and there is one admin account. Change its password or sign out of every browser under **Settings, Users and sign-in**. Passwords are stored only in scrambled form (a salted hash) in `~/.conuco/accounts.json` (readable by you alone).
 The dashboard runs in your terminal. Press Ctrl+C to stop it. `bash run-tester.sh --check` checks the files and runs the self-test; the first time, it also sets up `~/.conuco` with the starter files and the sample agent. `bash run-tester.sh --remove` tells you which folders to delete to remove it.
 
 ## WHAT IS IN IT
@@ -30,22 +30,22 @@ The dashboard runs in your terminal. Press Ctrl+C to stop it. `bash run-tester.s
 - **Workbench:** the Approval queue (approve or reject what an agent asks), your work board (Backlog, Active, Done), Runs (every run, Run now) and the Lessons queue (adopt or reject what agents propose).
 - **Health:** every model, agent, connector and schedule with its last check and last error, the agents' heartbeats, scheduled tasks, runs and usage, this machine (disk, memory, backup age), deployments and the activity log.
 - **Library:** adopted lessons, your docs (notes you drop in ~/.conuco/docs), research notes, release notes, the runbook and How it works.
-- **Settings:** Users and sign-in (one admin), Models (Ollama or any OpenAI-compatible endpoint), Agents (on or off, what each may do), Connectors (MCP servers: a local program or a URL), Schedules, Guardrails, the Kill switch, Branding, Customer intake, Backups and updates, and Report a bug.
+- **Settings:** Users and sign-in (one admin), Models (a local model or any compatible endpoint), Agents (on or off, what each may do), Connectors (a local program or a URL), Schedules, Guardrails, the Kill switch, Branding, Customer intake, Backups and updates, and Report a bug.
 
 ## YOUR AGENTS
 Everything lives in one folder, `~/.conuco` (set `CONUCO_HOME` to move it). An agent is a folder under `~/.conuco/agents/`. There are two kinds:
 - **Managed agents** have an `agent.json` that says how the dashboard runs them (the sample `hello` is one). They follow the guardrails in `~/.conuco/guardrails.json`. Format: `docs/AGENT-CONTRACT.md`.
 - **Self-run agents** run on their own schedule and only publish their runs, questions, activity and lessons as small JSON files the dashboard reads. They follow the guardrails in `~/.conuco/core/guardrails.json`. Format: `docs/AGENT-DATA-CONTRACT.md` (version 1).
-The package seeds one sample agent, `hello`, turned off. Turn it on under **Settings, Agents**, then press **Run now** on **Workbench, Runs**. It asks one question on the Approval queue and proposes one lesson. Copy `examples/agents/hello` to start your own.
+The installer adds one sample agent, `hello`, and leaves it turned off. Turn it on under **Settings, Agents**, then press **Run now** on **Workbench, Runs**. It asks one question on the Approval queue and proposes one lesson. Copy `examples/agents/hello` to start your own.
 
 ## KEYS AND SECRETS
-Settings never stores a key. Where a model or connector needs one, you give the name of an environment variable (like `OPENAI_API_KEY`) and set the variable in the shell that starts the dashboard.
+Settings never stores a key. Where a model or connector needs one, you give the name of an environment variable (like `MODEL_API_KEY`) and set the variable in the terminal where you start the dashboard.
 
 ## WHAT LEAVES THIS MACHINE
-There is no telemetry. Only features you turn on reach the internet: a remote model gets the prompts you send it, and stock quotes (off unless you start the dashboard with `CONUCO_QUOTES=1`) send ticker symbols to a public quote service. An HTTP connector you add in Settings calls its address when you click Test and when a widget uses it.
+The dashboard sends no usage data. Only features you turn on reach the internet: a remote model gets the prompts you send it, and stock quotes (off unless you start the dashboard with `CONUCO_QUOTES=1`) send stock symbols to a public quote service. An HTTP connector you add in Settings contacts its address when you click Test and when a widget uses it.
 
 ## KEEP IT ON THIS MACHINE
-Run it as it ships: it listens on 127.0.0.1 only and asks for the admin sign-in. Do not set `CONUCO_BIND`, turn sign-in off or open a LAN listener on a machine others can reach; the dashboard is built for one person on their own computer, not for a shared network.
+Run it as it ships: it accepts connections only from this machine (127.0.0.1) and asks for the admin sign-in. Do not set `CONUCO_BIND`, turn sign-in off, or open it to other machines on your local network; the dashboard is built for one person on their own computer, not for a shared network.
 
 ## GUARDRAILS
 Pick Low, Medium or High under **Settings, Guardrails**. Each guardrail says plainly whether the dashboard enforces it (the kill switch, agents that are off, run timeouts, key references only) or whether it is advisory: written for your agents to follow, to `~/.conuco/guardrails.json` for managed agents and `~/.conuco/core/guardrails.json` for self-run agents (see **Your agents**).
@@ -54,7 +54,7 @@ Pick Low, Medium or High under **Settings, Guardrails**. Each guardrail says pla
 **Settings, Backups and updates, Make a backup now** saves `~/.conuco` (settings, agents, runs, lessons; not the backups themselves or the logs) to `~/.conuco/backups/`. To restore, stop the dashboard and run `bash run-tester.sh --restore ~/.conuco/backups/<file>`. The folder it replaces is kept beside it.
 
 ## FOUND A BUG?
-**Settings, Report a bug.** Write what happened, build the report and read all of it. Save it as a file and attach it to a new issue on the GitHub repository you downloaded the dashboard from (you need a GitHub account). Issues there are public: the report is scrubbed of emails, addresses and keys, but that is best effort, so read it and remove anything private before you post it. To get a **Copy the report** button and a link to that repository's empty New issue form, start the dashboard with `CONUCO_BUG_REPO=owner/repo` set. The dashboard never sends a report by itself. Only the latest version is supported, so update first if the report says you are behind.
+**Settings, Report a bug.** Write what happened, build the report and read all of it. Save it as a file and attach it to a new issue on the GitHub repository you downloaded the dashboard from (you need a GitHub account). Issues there are public: the report has emails, addresses, and keys removed, but that removal is not perfect, so read it and remove anything private before you post it. To get a **Copy the report** button and a link to that repository's empty New issue form, start the dashboard with `CONUCO_BUG_REPO=owner/repo` set. The dashboard never sends a report by itself. Only the latest version is supported, so update first if the report says you are behind.
 
 ## UPDATES
 Nothing installs by itself. When a new version is out, download it into a new folder, run `bash run-tester.sh --check` there, then start it. Your `~/.conuco` folder is kept. The release notes are under **Settings, Backups and updates**.

@@ -104,7 +104,7 @@
         var spec = { kind: r.shadow ? "Shadow bot score" : "Bot score", title: r.name, state: st, badges: [lvText, r.branch, r.awake ? "awake" : "asleep"].filter(Boolean).concat(notes.map(function (n) { return n.replace(/<[^>]+>/g, ""); })),
           stats: [[pct == null ? "n/a" : pct + "%", "score, 14 days"], [r.pass, "PASS"], [r.fail, "FAIL"], [r.total, "cards produced"], [r.open, "open cards"]],
           text: [["Latest self-report" + (r.report && r.report.card ? " (" + r.report.card + ")" : ""), r.report ? r.report.text : "No self-report this week."]],
-          cardsBy: { field: "Producer", value: r.name, title: "Cards " + r.name + " produced (newest first)" }, note: "Provisional until the R4 fidelity rubric is approved. Promotion needs Auditor's audit and Owner's yes." };
+          cardsBy: { field: "Producer", value: r.name, title: "Cards " + r.name + " produced (newest first)" }, note: "Promotion needs Auditor's audit and Owner's yes." };
         return '<button type="button" class="sp-card sp-c-' + st + '"' + dt(spec) + '><span class="sp-nm">' + esc(r.name) + '</span><span class="sp-lv">' + esc(lvText) + "</span>" +
           '<span class="sp-sc sp-' + st + '"><span class="sp-big">' + (pct == null ? "n/a" : pct + "%") + "</span></span>" +
           '<span class="sp-bar"><i style="width:' + (pct == null ? 0 : pct) + '%"></i></span>' +

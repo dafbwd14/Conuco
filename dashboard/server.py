@@ -19,6 +19,7 @@ import datetime
 import errno
 import fcntl
 import hashlib
+import inspect
 import io
 import ipaddress
 import glob
@@ -44,7 +45,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse, unquote
 
-VERSION = "1.40.0"
+VERSION = "1.40.3"
 RELEASE_NAME = "Conuco v1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = {
@@ -608,20 +609,58 @@ def _warm_lock(key):
         return _WARM_LOCKS.setdefault(key, threading.Lock())
 
 
+_WARM_ERR = {}
+_WARM_FAIL_AT = {}
+
+
+def _warm_failed(value):
+    return isinstance(value, dict) and value.get("ok") is False
+
+
 def _warm_store(key, fn):
-    value = fn()
+    pass
+
+    try:
+        value = fn()
+    except Exception as error:
+        with _CACHE_LOCK:
+            _WARM_ERR[key] = (time.time(), error)
+            _WARM_FAIL_AT[key] = time.monotonic()
+        raise
     with _CACHE_LOCK:
-        _CACHE[key] = (time.time(), value)
+        if _warm_failed(value):
+            _WARM_ERR[key] = (time.time(), value)
+            _WARM_FAIL_AT[key] = time.monotonic()
+        else:
+            _CACHE[key] = (time.time(), value)
+            _WARM_ERR.pop(key, None)
+            _WARM_FAIL_AT.pop(key, None)
     return value
 
 
-def _warm_refresh(key, fn):
+_WARM_TLS = threading.local()
+
+
+def _warm_refresh(key, fn, ttl=None):
     pass
     lock = _warm_lock(key)
     if not lock.acquire(blocking=False):
         return False
 
+
+    with _CACHE_LOCK:
+        hit = _CACHE.get(key)
+        failed_at = _WARM_FAIL_AT.get(key)
+    if (ttl is not None and hit and time.time() - hit[0] < ttl) or \
+            (failed_at is not None and time.monotonic() - failed_at < WARM_RETRY_S):
+        lock.release()
+        return False
+
     def run():
+        _WARM_TLS.bg = True
+        with _CACHE_LOCK:
+            _WARM_ERR.pop(key, None)
+            _WARM_FAIL_AT.pop(key, None)
         try:
             _warm_store(key, fn)
         except Exception:
@@ -636,47 +675,83 @@ def _warm_refresh(key, fn):
     return True
 
 
-WARM_WAIT_S = 120
+
+
+
+
+WARM_WAIT_S = 20
+
+
+WARM_BG_WAIT_S = 300
+
+WARM_RETRY_S = 15
 
 
 def cached_warm(key, ttl, fn, stale=1800, wait=None):
     with _CACHE_LOCK:
         hit = _CACHE.get(key)
-    age = time.time() - hit[0] if hit else None
-    if hit and age < ttl:
+    if hit and time.time() - hit[0] < ttl:
         return hit[1]
-    if hit and age < stale:
-        _warm_refresh(key, fn)
+    if hit:
+        _warm_refresh(key, fn, ttl)
         return hit[1]
-
-
-
     lock = _warm_lock(key)
-    if not lock.acquire(timeout=WARM_WAIT_S if wait is None else wait):
-        if hit:
-            return hit[1]
-        raise NotAvailable("still building (a share read is slow); try again shortly")
-    try:
+    with _CACHE_LOCK:
+        err = _WARM_ERR.get(key)
+        failed_at = _WARM_FAIL_AT.get(key)
+    if err and failed_at is not None and not lock.locked() and time.monotonic() - failed_at < WARM_RETRY_S:
+        if isinstance(err[1], Exception):
+            raise NotAvailable("last build failed: %s: %s" % (type(err[1]).__name__, str(err[1])[:120]))
+        return err[1]
+    _warm_refresh(key, fn, ttl)
+    budget = WARM_BG_WAIT_S if getattr(_WARM_TLS, "bg", False) else WARM_WAIT_S
+    budget = budget if wait is None else max(0.0, min(float(wait), budget))
+    deadline = time.monotonic() + budget
+    while True:
         with _CACHE_LOCK:
             hit = _CACHE.get(key)
-        if hit and time.time() - hit[0] < ttl:
+        if hit:
             return hit[1]
-        return _warm_store(key, fn)
-    finally:
-        lock.release()
+        left = deadline - time.monotonic()
+        if not lock.locked() or left <= 0:
+            break
+        time.sleep(min(0.05, left))
+    with _CACHE_LOCK:
+        hit = _CACHE.get(key)
+        err = _WARM_ERR.get(key)
+    if hit:
+        return hit[1]
+    if err and not lock.locked():
+        if isinstance(err[1], Exception):
+            raise NotAvailable("last build failed: %s: %s" % (type(err[1]).__name__, str(err[1])[:120]))
+        return err[1]
+    raise NotAvailable("still building (a share read is slow); try again shortly")
+
+
+_WARM_STARTED = []
 
 
 def warm_brain(period=120):
     pass
-    def loop():
+
+    with _CACHE_LOCK:
+        todo = [f for f in (d_brain_index, d_brain_board, d_brain_graph, d_knowledge) if f.__name__ not in _WARM_STARTED]
+        _WARM_STARTED.extend(f.__name__ for f in todo)
+
+    def loop(fn, delay):
+        time.sleep(delay)
         while True:
-            for fn in (d_brain_index, d_brain_board):
-                try:
-                    fn()
-                except Exception:
-                    pass
+            try:
+                fn()
+            except Exception:
+                pass
             time.sleep(period)
-    threading.Thread(target=loop, daemon=True).start()
+    for i, fn in enumerate(todo):
+        try:
+            threading.Thread(target=loop, args=(fn, 2 * i), daemon=True).start()
+        except Exception:
+            with _CACHE_LOCK:
+                _WARM_STARTED.remove(fn.__name__)
 
 
 def parse_ts(text):
@@ -2066,7 +2141,8 @@ def d_knowledge():
         areas.sort(key=lambda a: a["kb"], reverse=True)
         return {"areas": areas, "total_docs": sum(a["docs"] for a in areas), "total_kb": total_kb,
                 "index_chunks": chunks, "growth": round(growth, 3), "target_kb": KNOWLEDGE_TARGET_KB}
-    return cached("knowledge", 600, build)
+
+    return cached_warm("knowledge", 600, build, stale=3600)
 
 
 BG_LINK_RE = re.compile(r"\[\[([A-Za-z0-9_.-]{1,120})(?:\|[^\]]*)?\]\]")
@@ -2083,7 +2159,7 @@ def d_brain_graph():
         bi = d_brain_index()
         if not bi.get("ok"):
             return {"ok": False, "error": bi.get("error") or "index not readable"}
-        nodes, edges, seen, eseen = [], [], set(), set()
+        nodes, edges, seen, eseen, by_id = [], [], set(), set(), {}
         def node(nid, **kw):
             if nid in seen:
                 return
@@ -2091,6 +2167,7 @@ def d_brain_graph():
             d = {"id": nid}
             d.update(kw)
             nodes.append(d)
+            by_id[nid] = d
         def edge(a, b, kind):
             if a == b or a not in seen or b not in seen:
                 return
@@ -2128,11 +2205,8 @@ def d_brain_graph():
                 continue
             nid = "N:" + it["id"]
             mm = re.search(r"^modified:\s*(\d{4}-\d{2}-\d{2})", text, re.M)
-            if mm:
-                for n in nodes:
-                    if n["id"] == nid:
-                        n["mod"] = mm.group(1)
-                        break
+            if mm and nid in by_id:
+                by_id[nid]["mod"] = mm.group(1)
             refs = set(BG_LINK_RE.findall(text)) | set(BG_NOTE_RE.findall(text))
             for ln in text.splitlines()[:40]:
                 if ln.startswith(("recurrence_of:", "supersedes:")):
@@ -2153,7 +2227,10 @@ def d_brain_graph():
                 "classes": [{"id": c["id"], "name": c["name"]} for c in bi.get("classes", [])],
                 "nodes": nodes, "edges": edges, "counts": counts,
                 "links": sum(1 for e in edges if e["k"] == "link"), "cites": sum(1 for e in edges if e["k"] == "cites")}
-    return cached("brain_graph", 600, build)
+
+
+
+    return cached_warm("brain_graph", 600, build, stale=3600)
 
 
 def d_brain_canopy():
@@ -2720,7 +2797,7 @@ def d_metrics():
                "dashboard": GRAFANA["uid"], "panels": GRAFANA_PANELS,
                "groups": [{"key": "farm", "title": "Lab numbers", "dashboard": GRAFANA_FARM["uid"], "slug": "farm",
                            "range": GRAFANA_FARM["range"], "panels": GRAFANA_FARM_PANELS,
-                           "note": "History starts 2026-11-09. The old charts on the other cards stay until each panel is checked."}]}
+                           "note": "History starts when your metrics service starts collecting."}]}
         try:
             h = _http_json(GRAFANA["url"] + "/api/health")
             out["grafana"] = {"up": h.get("database") == "ok", "version": str(h.get("version") or "")[:20]}
@@ -3845,10 +3922,9 @@ def d_runbook():
         pass
     docs = sorted(os.path.basename(p) for p in glob.glob(os.path.join(HERE, "docs", "*.md")))
     procs = [
-        {"title": "Install a dashboard release", "steps": ["~/conuco-code/Install-Dashboard.command (or the runner action release_install dashboard)",
-                                                           "install.sh refuses on a SHA256SUMS mismatch or a failed self-test"]},
-        {"title": "Roll back", "steps": ["dashboard/rollback.sh puts back the previous install", "check /healthz shows the expected version"]},
-        {"title": "Promote between sites", "steps": ["dev to pre-prod to prod, through the admin site Sites page (owner only)"]},
+        {"title": "Install an update", "steps": ["download the new version into a new folder", "run bash run-tester.sh --check there, then start it; ~/.conuco is kept"]},
+        {"title": "Back up", "steps": ["Settings, Backups and updates, Make a backup now (saved to ~/.conuco/backups)"]},
+        {"title": "Restore", "steps": ["stop the dashboard", "bash run-tester.sh --restore ~/.conuco/backups/<file>"]},
         {"title": "Pause everything", "steps": ["Turn on the kill switch; the jobs this dashboard manages stop until you turn it off"]},
     ]
     return {"generated_at": iso(), "version": VERSION, "sites": sites, "jobs": jobs, "docs": docs, "procedures": procs}
@@ -6096,7 +6172,11 @@ def self_test():
         check("warm cache: one background rebuild for four callers", len(_cw_runs) == 1 and _CACHE["cw-test"][1] == {"n": 1})
         check("warm cache: a fresh answer is served without a rebuild", cached_warm("cw-test", 300, _cw_slow) == {"n": 1} and len(_cw_runs) == 1)
         _CACHE["cw-test"] = (time.time() - 4000, {"n": 0})
-        check("warm cache: an answer past stale is rebuilt before it is served", cached_warm("cw-test", 300, _cw_slow) == {"n": 2})
+        _t0 = time.time()
+        check("warm cache: an answer past stale is served at once while it is rebuilt (1.40.3)",
+              cached_warm("cw-test", 300, _cw_slow) == {"n": 0} and time.time() - _t0 < 0.2)
+        time.sleep(0.8)
+        check("warm cache: the past-stale rebuild lands", _CACHE["cw-test"][1] == {"n": 2} and not _warm_lock("cw-test").locked())
         _cw_fail_runs = []
         def _cw_fail():
             _cw_fail_runs.append(1)
@@ -6135,6 +6215,127 @@ def self_test():
             threading.Thread = _real_thread
         check("warm cache: a refresh thread that cannot start frees the lock", _cw_nt == {"n": 5} and not _warm_lock("cw-test").locked())
         _CACHE.pop("cw-test", None)
+
+
+        _cold_go, _cold_runs = threading.Event(), []
+        def _cw_cold():
+            _cold_runs.append(1)
+            _cold_go.wait(5)
+            return {"ok": True, "n": len(_cold_runs)}
+        _cold_out = []
+        def _cold_call():
+            try:
+                _cold_out.append(cached_warm("cw-cold", 300, _cw_cold, wait=0.3))
+            except NotAvailable:
+                _cold_out.append("na")
+        _t0 = time.time()
+        _cold_th = [threading.Thread(target=_cold_call) for _ in range(4)]
+        for t in _cold_th:
+            t.start()
+        for t in _cold_th:
+            t.join(5)
+        check("warm cache: cold callers get 'not available' within their budget, not a hang",
+              _cold_out == ["na"] * 4 and time.time() - _t0 < 1.5)
+        check("warm cache: four cold callers start one build", len(_cold_runs) == 1)
+        _cold_go.set()
+        time.sleep(0.2)
+        check("warm cache: the cold build lands for the next caller", cached_warm("cw-cold", 300, _cw_cold, wait=0.3) == {"ok": True, "n": 1})
+        _CACHE["cw-cold"] = (time.time() - 400, {"ok": True, "n": 1})
+        cached_warm("cw-cold", 300, lambda: {"ok": False, "error": "share gone"})
+        time.sleep(0.2)
+        check("warm cache: a failed rebuild ({ok: false}) keeps the last good answer",
+              _CACHE["cw-cold"][1] == {"ok": True, "n": 1} and _WARM_ERR.get("cw-cold", (0, {}))[1].get("ok") is False)
+        _CACHE.pop("cw-cold", None)
+        check("warm cache: a cold failure is returned, not cached",
+              cached_warm("cw-cold", 300, lambda: {"ok": False, "error": "share gone"}, wait=1) == {"ok": False, "error": "share gone"}
+              and "cw-cold" not in _CACHE)
+        _CACHE.pop("cw-cold", None)
+        _WARM_ERR.pop("cw-cold", None)
+        _WARM_FAIL_AT.pop("cw-cold", None)
+
+
+        def _cw_raise():
+            raise OSError("share gone")
+        try:
+            cached_warm("cw-cold", 300, _cw_raise, wait=1)
+            check("warm cache: a failed cold build answers not available", False)
+        except NotAvailable as e:
+            check("warm cache: a failed cold build answers not available", "OSError" in str(e) and "cw-cold" not in _CACHE)
+        _WARM_ERR.pop("cw-cold", None)
+        _WARM_FAIL_AT.pop("cw-cold", None)
+
+
+        _n2_runs = []
+        _CACHE["cw-n2"] = (time.time(), {"n": 1})
+        check("warm cache: no rebuild once a fresh answer has landed",
+              _warm_refresh("cw-n2", lambda: _n2_runs.append(1) or {"n": 2}, 300) is False and not _n2_runs and not _warm_lock("cw-n2").locked())
+        _CACHE.pop("cw-n2", None)
+        _n3_runs = []
+        def _n3_fail():
+            _n3_runs.append(1)
+            return {"ok": False, "error": "share gone"}
+        _n3_out = [cached_warm("cw-n3", 300, _n3_fail, wait=1) for _ in range(5)]
+        check("warm cache: five cold callers after a failure start one build, not five",
+              len(_n3_runs) == 1 and all(o == {"ok": False, "error": "share gone"} for o in _n3_out))
+        _WARM_ERR.pop("cw-n3", None)
+        _WARM_FAIL_AT.pop("cw-n3", None)
+
+
+        _so_runs = []
+        def _so_fail():
+            _so_runs.append(1)
+            return {"ok": False, "error": "share gone"}
+        _CACHE["cw-so"] = (time.time() - 400, {"ok": True, "n": 1})
+        _so_out = []
+        for _ in range(5):
+            _so_out.append(cached_warm("cw-so", 300, _so_fail))
+            for _w in range(40):
+                if not _warm_lock("cw-so").locked():
+                    break
+                time.sleep(0.05)
+        check("warm cache: an outage with a stale answer rebuilds once per retry window, not per caller",
+              len(_so_runs) == 1 and all(o == {"ok": True, "n": 1} for o in _so_out))
+        _CACHE.pop("cw-so", None)
+        _WARM_ERR.pop("cw-so", None)
+        _WARM_FAIL_AT.pop("cw-so", None)
+        _dc_runs = []
+        with _CACHE_LOCK:
+            _WARM_ERR["cw-dc"] = (time.time(), {"ok": False, "error": "share gone"})
+            _WARM_FAIL_AT["cw-dc"] = time.monotonic()
+        check("warm cache: a delayed cold caller does not start a second build right after a failure",
+              _warm_refresh("cw-dc", lambda: _dc_runs.append(1) or {"ok": True}, 300) is False and not _dc_runs
+              and not _warm_lock("cw-dc").locked())
+        _WARM_ERR.pop("cw-dc", None)
+        _WARM_FAIL_AT.pop("cw-dc", None)
+        _held = _warm_lock("cw-held")
+        _held.acquire()
+        try:
+            _saved_ww = WARM_WAIT_S
+            globals()["WARM_WAIT_S"] = 0.3
+            _t0 = time.monotonic()
+            try:
+                cached_warm("cw-held", 300, _cw_slow, wait=60)
+            except NotAvailable:
+                pass
+            check("warm cache: a request cannot wait longer than WARM_WAIT_S", time.monotonic() - _t0 < 1.5)
+            _bg_out = []
+            def _bg_call():
+                _WARM_TLS.bg = True
+                try:
+                    _bg_out.append(cached_warm("cw-held", 300, _cw_slow, wait=2))
+                except NotAvailable:
+                    _bg_out.append("na")
+            _bg_t = threading.Thread(target=_bg_call)
+            _t0 = time.monotonic()
+            _bg_t.start()
+            time.sleep(0.8)
+            _CACHE["cw-held"] = (time.time(), {"n": 42})
+            _bg_t.join(5)
+            check("warm cache: a background build waits past the request budget for a feed it needs", _bg_out == [{"n": 42}])
+        finally:
+            globals()["WARM_WAIT_S"] = _saved_ww
+            _held.release()
+            _CACHE.pop("cw-held", None)
         _bi_saved = _CACHE.get("brain_index")
         _CACHE["brain_index"] = (time.time(), {"ok": True, "generation": "g1", "published_at": "2026-11-20T00:00:00Z", "classes": [{"id": "000", "divisions": []}],
                                                "items": [{"id": "a"}, {"id": "b"}], "cards": {"a": {}}, "today": ["t"], "gaps": []})
@@ -6252,6 +6453,12 @@ def self_test():
         kn = d_knowledge()
         check("knowledge areas", kn["areas"][0]["name"] == "networking" and kn["total_kb"] == 4 and 0 < kn["growth"] < 1)
         check("graph nodes and edges", len(gr["nodes"]) >= 22 and any(e for e in gr["edges"]))
+
+        check("knowledge feed uses the warm cache", "knowledge" in _WARM_LOCKS)
+        _bg = d_brain_graph()
+        check("tree feed uses the warm cache", "brain_graph" in _WARM_LOCKS and isinstance(_bg, dict))
+        _wb_src = inspect.getsource(warm_brain)
+        check("warm_brain keeps the tree and knowledge feeds warm", "d_brain_graph" in _wb_src and "d_knowledge" in _wb_src)
 
         srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         port = srv.server_address[1]
