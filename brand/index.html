@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conuco brand guide</title>
+<link rel="icon" href="gemini-4-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--night:#00020E;--navy:#0B1430;--text:#fff;--soft:#C9D1E6;--mute:#9AA3BD;--rule:rgba(255,255,255,.10);--gold:#EBC06B;--blue:#8FB2FF;--green:#7CCB93;--red:#FF8095;--purple:#C3A6FF;--disp:"Inter Tight","Inter",system-ui,sans-serif;--body:"Inter",-apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--night);color:var(--text);font:16px/1.6 var(--body);-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3,p,ul{margin:0;padding:0}
+h1,h2,h3{font-family:var(--disp);letter-spacing:-.02em;text-wrap:balance}
+.in{max-width:1120px;margin:0 auto;padding:0 max(24px,env(safe-area-inset-left,0px))}
+header{border-bottom:1px solid var(--rule)}
+header .in{display:flex;align-items:center;gap:14px;min-height:68px}
+header img{width:42px;height:42px;border-radius:9px}
+header b{font:600 21px/1 var(--disp);letter-spacing:-.01em}
+.hero{position:relative;overflow:hidden;padding:72px 0 64px}
+.hero h1{font-size:clamp(40px,6vw,72px);line-height:1.02;font-weight:600;max-width:12em}
+.hero p{color:var(--soft);font-size:18px;max-width:38em;margin-top:22px}
+section{padding:64px 0;border-top:1px solid var(--rule)}
+.k{font:600 12.5px/1 var(--body);letter-spacing:.24em;text-transform:uppercase;color:var(--gold);margin-bottom:14px}
+h2{font-size:clamp(28px,3.2vw,40px);line-height:1.1;font-weight:600}
+.lede{color:var(--soft);max-width:44em;margin-top:14px;font-size:17px}
+.grid{display:grid;gap:28px;margin-top:36px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+h3{font-size:19px;font-weight:600}
+.card p,.it p{color:var(--soft);font-size:15.5px;margin-top:8px}
+.it{border-top:1px solid transparent;border-image:linear-gradient(90deg,rgba(235,192,107,.75),rgba(235,192,107,.12) 70%,transparent) 1;padding-top:18px}
+.logo-row{display:flex;align-items:flex-end;gap:36px;flex-wrap:wrap;margin-top:36px}
+.logo-row figure{margin:0;text-align:center;color:var(--mute);font-size:13px}
+.logo-row img{display:block;margin:0 auto 10px;border-radius:16%}
+.lockup{display:inline-flex;align-items:center;gap:16px;padding:22px 28px;border:1px solid var(--rule);border-radius:14px;margin-top:28px}
+.lockup img{width:56px;height:56px;border-radius:12px}
+.lockup span{font:600 34px/1 var(--disp);letter-spacing:-.02em}
+.sw{border-radius:12px;overflow:hidden;border:1px solid var(--rule)}
+.sw i{display:block;height:84px}
+.sw div{padding:12px 14px}
+.sw b{display:block;font:600 15px/1.3 var(--disp)}
+.sw code{font:500 13px/1.4 ui-monospace,Menlo,monospace;color:var(--mute)}
+.sw span{display:block;color:var(--soft);font-size:13.5px;margin-top:4px}
+.band{height:26px;border-radius:13px;margin-top:28px;background:linear-gradient(90deg,#3B5BFF,#18C7B5 22%,#8A4DFF 42%,#E24BD0 58%,#FF4D6D 78%,#FF8A2A)}
+.bandlab{display:grid;grid-template-columns:repeat(3,1fr);color:var(--soft);font-size:14px;margin-top:10px}
+.bandlab span:nth-child(2){text-align:center}.bandlab span:nth-child(3){text-align:right}
+.tree{margin-top:32px;border-radius:16px;overflow:hidden;border:1px solid var(--rule)}
+.tree img{display:block;width:100%;height:auto}
+.type1{font:600 clamp(34px,5vw,56px)/1.05 var(--disp);letter-spacing:-.025em}
+.type2{font:400 18px/1.6 var(--body);color:var(--soft);max-width:36em;margin-top:12px}
+.spec{color:var(--mute);font-size:13.5px;margin-top:10px}
+.dd{list-style:none;margin-top:28px;display:grid;gap:12px}
+.dd li{padding-left:30px;position:relative;color:var(--soft)}
+.dd li::before{position:absolute;left:0;top:0;font-weight:700}
+.do li::before{content:"✓";color:var(--green)}
+.dont li::before{content:"✕";color:var(--red)}
+.dd b{color:#fff;font-weight:600}
+footer{border-top:1px solid var(--rule);padding:32px 0 48px;color:var(--mute);font-size:14px}
+footer .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media (max-width:860px){.g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.g2,.g3,.g4{grid-template-columns:minmax(0,1fr)}.lockup span{font-size:28px}.hero{padding:48px 0 40px}section{padding:48px 0}}
+</style>
+</head>
+<body>
+<header><div class="in"><img src="gemini-4-96.png" alt=""><b>Conuco</b></div></header>
+
+<div class="hero"><div class="in">
+<div class="k">Brand guide · December 2026</div>
+<h1>Everything Conuco knows is light</h1>
+<p>One logo, one tree, one night sky. This page says how to use them so every Conuco page, deck, dashboard and bot output looks like it came from the same place.</p>
+</div></div>
+
+<section><div class="in">
+<div class="k">Logo</div>
+<h2>The tree of light in a white ring</h2>
+<p class="lede">A golden trunk with a full canopy of coloured lights, standing on a rounded hill, its roots spilling out through the gap at the bottom of a white ring. Always use the supplied files. Never redraw it.</p>
+<div class="logo-row">
+<figure><img src="gemini-4-512.png" width="160" height="160" alt="Conuco logo">App icon, 512 px and up</figure>
+<figure><img src="gemini-4-96.png" width="64" height="64" alt="">Header, 42 to 96 px</figure>
+<figure><img src="gemini-4-32.png" width="32" height="32" alt="">Browser tab, 16 to 32 px</figure>
+</div>
+<div class="lockup"><img src="gemini-4-96.png" alt=""><span>Conuco</span></div>
+<p class="spec">Lockup: logo, then the word Conuco in Inter Tight 600. The gap equals a third of the logo's width. The logo is always at least as tall as the capital C.</p>
+<div class="grid g3">
+<div class="it"><h3>Files</h3><p>PNG in 32, 96, 180, 512 and 1024 px, all in this folder.</p></div>
+<div class="it"><h3>Background</h3><p>The logo has its own night background. Put it on night or navy. On white, keep the dark tile with rounded corners. Never cut it out.</p></div>
+<div class="it"><h3>Clear space</h3><p>Keep a quarter of the logo's width clear on every side. Nothing touches the ring.</p></div>
+</div>
+</div></section>
+
+<section><div class="in">
+<div class="k">Colour</div>
+<h2>Night first, light second</h2>
+<p class="lede">Pages are midnight navy. Colour comes only from light: the gold of the trunk and the three root colours. Each colour has one meaning everywhere.</p>
+<div class="grid g4">
+<div class="sw"><i style="background:#00020E;border-bottom:1px solid var(--rule)"></i><div><b>Night</b><code>#00020E</code><span>Every page background.</span></div></div>
+<div class="sw"><i style="background:#0B1430"></i><div><b>Navy</b><code>#0B1430</code><span>A second band, panels.</span></div></div>
+<div class="sw"><i style="background:#EBC06B"></i><div><b>Trunk gold</b><code>#EBC06B</code><span>Lessons. Rails, links, the main path.</span></div></div>
+<div class="sw"><i style="background:#8FB2FF"></i><div><b>Root blue</b><code>#8FB2FF</code><span>Guardrails. At home, hand off.</span></div></div>
+<div class="sw"><i style="background:#7CCB93"></i><div><b>Root green</b><code>#7CCB93</code><span>Knowledge. Cloud agents, plant now.</span></div></div>
+<div class="sw"><i style="background:#C3A6FF"></i><div><b>Lilac</b><code>#C3A6FF</code><span>Seed bank, waiting.</span></div></div>
+<div class="sw"><i style="background:#FF8095"></i><div><b>Rose</b><code>#FF8095</code><span>Compost, a stop. Never decoration.</span></div></div>
+<div class="sw"><i style="background:#C9D1E6"></i><div><b>Mist</b><code>#C9D1E6</code><span>Body text on night.</span></div></div>
+</div>
+<h3 style="margin-top:44px">The canopy runs in three bands</h3>
+<div class="band" role="img" aria-label="Canopy colour band from blue and teal through purple and pink to red and orange"></div>
+<div class="bandlab"><span>Technology: blue, teal</span><span>Work: purple, pink</span><span>Life and learning: red, orange</span></div>
+<p class="spec">The dashboard Brain tree sets these bands. Its legend sits to the right of the tree, never around the canopy.</p>
+</div></section>
+
+<section><div class="in">
+<div class="k">The tree</div>
+<h2>One tree, everywhere</h2>
+<p class="lede">The site, the deck, the dashboard and the docs all show the same tree: the dashboard canopy, the golden trunk and three roots under one glowing ground line. When the dashboard canopy changes, every copy changes with it.</p>
+<div class="tree"><img src="../conuco-tree.webp" alt="The Conuco tree: a canopy banded blue to purple to orange, a golden trunk, and blue, gold and green roots"></div>
+<div class="grid g3">
+<div class="it"><h3>Canopy</h3><p>What the whole field knows. Shared understanding, visible from every branch.</p></div>
+<div class="it"><h3>Trunk</h3><p>The harness: the dashboard platform that runs the jobs and carries nourishment up.</p></div>
+<div class="it"><h3>Roots</h3><p>Blue guardrails, gold lessons and green knowledge, checked before anything goes in.</p></div>
+</div>
+</div></section>
+
+<section><div class="in">
+<div class="k">Type</div>
+<h2>Two typefaces</h2>
+<div class="grid g2">
+<div><div class="type1">Every item gets one clear next step</div><p class="spec">Inter Tight 600, tight tracking. Titles, labels, the wordmark.</p></div>
+<div><p class="type2" style="margin-top:0">What goes in through the roots is checked. The trunk feeds it to every branch, and the canopy holds what the whole field knows.</p><p class="spec">Inter 400, 16 to 19 px, line height 1.6, in mist on night.</p></div>
+</div>
+</div></section>
+
+<section><div class="in">
+<div class="k">Pictures</div>
+<h2>Fibres of light on a night field</h2>
+<p class="lede">Every picture is made of glowing fibres and points of light on the night background, standing on one golden ground line. Pictures are generated with two image models and cross-checked, then labels are set over them as live text.</p>
+<div class="grid g2">
+<ul class="dd do">
+<li><b>Generate, don't draw.</b> New art comes from image models in this style, edited from an existing picture where possible.</li>
+<li><b>Labels are text.</b> Put words beside the picture as HTML, never baked into the image.</li>
+<li><b>Check the phone.</b> At 360, 390 and 430 px nothing scrolls sideways or clips.</li>
+<li><b>Same meaning, same colour.</b> Use the colour list above.</li>
+</ul>
+<ul class="dd dont">
+<li><b>No hand-drawn vectors or collages</b> in place of the art.</li>
+<li><b>No real counts, names or hosts</b> from the owner's dashboard on public pages.</li>
+<li><b>No white pages</b> between night sections.</li>
+<li><b>No drafts, TODOs or authoring notes</b> in anything shared.</li>
+<li><b>No AI named as required.</b> The orchestrator is a model the owner chooses.</li>
+</ul>
+</div>
+</div></section>
+
+<section><div class="in">
+<div class="k">Voice</div>
+<h2>Plain, short, proven</h2>
+<div class="grid g3">
+<div class="it"><h3>Lead with the result</h3><p>Say what happened or what to do first. Detail comes after.</p></div>
+<div class="it"><h3>Short sentences</h3><p>Full sentences, everyday words, no arrows or fragments.</p></div>
+<div class="it"><h3>Every claim has a source</h3><p>Name it, with its date or version. If it isn't checked, say so.</p></div>
+</div>
+</div></section>
+
+<footer><div class="in"><span>Conuco brand guide · 8 Dec 2026</span><span>Night #00020E · Gold #EBC06B · Inter Tight + Inter</span></div></footer>
+</body>
+</html>
