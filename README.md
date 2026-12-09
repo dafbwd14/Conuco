@@ -1,3 +1,5 @@
+<p align="center"><img src="brand/gemini-4-180.png" width="120" alt="Conuco logo: a tree of light inside a white ring"></p>
+
 # Conuco
 
 **Where ideas go to grow.**
