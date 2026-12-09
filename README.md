@@ -48,6 +48,7 @@ The farm runs on Grok Bot, Claude, ChatGPT, Gemini, Perplexity and Cursor, with 
 - **Patterns.** Charter excerpts, pod designs, governance rules and promotion criteria you can adapt.
 - **Lessons learned.** What worked, what broke and what we changed.
 - **Handoff guides.** Step-by-step setups for standing up your own ecosystem.
+- **Brand guide.** The logo, colours, type and picture rules, in [brand/](brand/index.html).
 
 Everything here has been sanitized and approved before release.
 
