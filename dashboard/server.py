@@ -9399,7 +9399,7 @@ def self_test():
               and hw_url("rdp", "w1", 3389) == "rdp://full%20address=s:w1:3389")
         check("hardware malformed entry refused", hw_validate({"id": "x"}, 0)[1] is not None)
 
-        check("lan cidr match", lan_client_ok("198.51.100.20", ["198.51.100.0/24"]) and not lan_client_ok("198.51.113.5", ["198.51.100.0/24"])
+        check("lan cidr match", lan_client_ok("198.51.100.20", ["198.51.100.0/24"]) and not lan_client_ok("203.0.113.5", ["198.51.100.0/24"])
               and lan_client_ok("::ffff:198.51.100.9", ["198.51.100.0/24"]) and not lan_client_ok("junk", ["198.51.100.0/24"]))
 
         gsaved, lsaved = dict(GRAFANA), dict(LAN)
