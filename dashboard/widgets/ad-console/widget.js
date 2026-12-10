@@ -29,7 +29,7 @@
       var h = '<div class="w-grid" data-tiles>' + tile("Model", d.model || "none", d.model ? "" : "w-warn", d.model ? "" : "models") + tile("Replies so far", d.replies) +
         tile("Average reply", d.avg_ms == null ? "n/a" : (d.avg_ms < 1500 ? d.avg_ms + " ms" : Math.round(d.avg_ms / 1000) + " s")) + (d.local_only ? tile("Guardrail", "local models only") : "") + "</div>";
       if (ctx.compact) { el.innerHTML = h; wire(el); return; }
-      if (el.__built && one(el, "[data-tiles]")) {   // keep the conversation; refresh the counts and the Send button
+      if (el.__built && one(el, "[data-tiles]")) {
         var tl = one(el, "[data-tiles]"), tmp = document.createElement("div"); tmp.innerHTML = h; tl.innerHTML = tmp.firstChild.innerHTML;
         var sbx = one(el, "[data-send]"); if (sbx && !el.__waiting) { sbx.disabled = !d.model; }
         var nd = one(el, "[data-needmodel]"); if (nd && d.model) { nd.remove(); }

@@ -74,7 +74,7 @@ CUSTOMER_FILE = os.path.expanduser("~/.conuco/customer.json")
 OPS_PAGES = ["home", "workbench-summary", "health-summary", "library-summary", "handoffs", "approvals", "backlog", "active", "done", "lessons-queue", "console", "jobs", "farm", "status",
              "lessons", "brain", "research", "notes", "runbook"]
 ADMIN_PAGES = ["roles", "guardrails", "onboarding", "bridge", "branding", "killswitch", "setup", "intake", "friends",
-               "sites", "infra", "releases", "updates", "lessons", "notes", "runbook"]
+               "sites", "infra", "releases", "updates", "phone", "lessons", "notes", "runbook"]
 PAGES = {"prod": OPS_PAGES, "admin": ["home"] + ADMIN_PAGES,
          "test": OPS_PAGES + [p for p in ADMIN_PAGES if p not in OPS_PAGES]}
 
@@ -191,6 +191,47 @@ def branch_head(repo, branch):
         return None
     sha, subject, date = out.strip().split("\x00", 2)
     return {"sha": sha, "short": sha[:7], "subject": subject[:160], "date": date}
+
+
+def refresh_branches(repo, branches, fetch=True):
+    pass
+
+
+
+    names = [b for b in branches if BRANCH_RE.match(b)]
+    if fetch and names:
+        try:
+            if _git(repo, "fetch", "--quiet", "origin", *names, timeout=120)[0] != 0:
+                return []
+        except subprocess.TimeoutExpired:
+            return []
+
+    def checked_out():
+        rc, wt, _ = _git(repo, "worktree", "list", "--porcelain")
+        return {l.split("refs/heads/", 1)[1] for l in wt.splitlines() if l.startswith("branch refs/heads/")} if rc == 0 else None
+    busy = checked_out()
+    if busy is None:
+        return []
+    moved = []
+    for b in names:
+        if b in busy:
+            continue
+        rc1, loc, _ = _git(repo, "rev-parse", "--verify", "--quiet", "refs/heads/" + b)
+        rc2, rem, _ = _git(repo, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + b)
+        loc, rem = loc.strip(), rem.strip()
+        if rc2 != 0 or not rem or loc == rem:
+            continue
+        if rc1 == 0 and _git(repo, "merge-base", "--is-ancestor", loc, rem)[0] != 0:
+            continue
+        old = loc if rc1 == 0 else "0" * len(rem)
+        if _git(repo, "update-ref", "refs/heads/" + b, rem, old)[0] != 0:
+            continue
+        now = checked_out()
+        if now is None or b in now:
+            _git(repo, "update-ref", "refs/heads/" + b, old, rem) if rc1 == 0 else _git(repo, "update-ref", "-d", "refs/heads/" + b, rem)
+            continue
+        moved.append((b, loc[:7], rem[:7]))
+    return moved
 
 
 def branch_log(repo, branch, n=8):
@@ -709,7 +750,7 @@ def prune_images(base=BASE, host=None, doc=None):
     return sorted(keep)
 
 
-def sync(repo=REPO, base=BASE, only=None, host=None, kick=True, selftest=True, doc=None):
+def sync(repo=REPO, base=BASE, only=None, host=None, kick=True, selftest=True, doc=None, fetch=True):
     pass
     doc = doc or load()
     os.makedirs(os.path.join(base, "sites"), mode=0o755, exist_ok=True)
@@ -720,6 +761,9 @@ def sync(repo=REPO, base=BASE, only=None, host=None, kick=True, selftest=True, d
         except OSError:
             return [{"site": only or "all", "result": "skip", "detail": "another sync is running"}]
         out = []
+        if fetch:
+            refresh_branches(repo, sorted({s["branch"] for s in doc["sites"]
+                                           if s.get("branch") and s.get("branch") != "prod" and (not only or s["id"] == only)}))
         for s in doc["sites"]:
             if only and s["id"] != only:
                 continue
@@ -1056,6 +1100,42 @@ def self_test():
               st["admin"] == "down" and st["dev"] in ("behind", "current"))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+    t2 = tempfile.mkdtemp(prefix="conuco-sites-ff-")
+    try:
+        g = lambda d, *a: subprocess.run(["git", "-C", d] + list(a), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                         env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
+                                                  GIT_COMMITTER_EMAIL="t@t"))
+        org, loc = os.path.join(t2, "origin.git"), os.path.join(t2, "local")
+        g(t2, "init", "-q", "--bare", org)
+        g(t2, "clone", "-q", org, loc)
+        g(loc, "checkout", "-q", "-b", "prod")
+        open(os.path.join(loc, "f"), "w").write("1")
+        g(loc, "add", "f"); g(loc, "commit", "-q", "-m", "one")
+        g(loc, "branch", "dev"); g(loc, "branch", "side")
+        g(loc, "push", "-q", "origin", "prod", "dev", "side")
+        old = g(loc, "rev-parse", "dev").stdout.decode().strip()
+        other = os.path.join(t2, "other")
+        g(t2, "clone", "-q", org, other)
+        g(other, "checkout", "-q", "dev")
+        open(os.path.join(other, "f"), "w").write("2")
+        g(other, "commit", "-q", "-am", "two"); g(other, "push", "-q", "origin", "dev")
+        g(other, "checkout", "-q", "side"); open(os.path.join(other, "f"), "w").write("3")
+        g(other, "commit", "-q", "-am", "three"); g(other, "push", "-q", "origin", "side")
+        g(loc, "checkout", "-q", "side")
+        moved = refresh_branches(loc, ["dev", "side"])
+        new = g(loc, "rev-parse", "dev").stdout.decode().strip()
+        check("t40 a merged site branch on origin moves the local branch by fast-forward; a checked-out one never moves",
+              [m[0] for m in moved] == ["dev"] and new != old and refresh_branches(loc, ["dev"], fetch=False) == [])
+        g(other, "checkout", "-q", "dev"); open(os.path.join(other, "f"), "w").write("4")
+        g(other, "commit", "-q", "-am", "four"); g(other, "push", "-q", "origin", "dev")
+        g(loc, "fetch", "-q", "origin")
+        g(loc, "remote", "set-url", "origin", os.path.join(t2, "gone.git"))
+        before = g(loc, "rev-parse", "dev").stdout.decode().strip()
+        check("t41 a failed fetch moves nothing, even when a cached origin ref is ahead",
+              refresh_branches(loc, ["dev"]) == [] and g(loc, "rev-parse", "dev").stdout.decode().strip() == before)
+    finally:
+        shutil.rmtree(t2, ignore_errors=True)
     passed = sum(1 for _, ok in results if ok)
     print("conuco_sites self-test: %d of %d passed" % (passed, len(results)))
     return 0 if passed == len(results) else 1

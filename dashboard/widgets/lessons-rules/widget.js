@@ -63,7 +63,7 @@
       if (isKeep(l)) { return; }
       occ(l).forEach(function (s) { var d = day(s); if (!d) { return; } var w = byK[iso(weekStart(d))]; if (w) { w.n++; w.ids[l.id] = 1; } });
     });
-    var first = 0; while (first < weeks.length - 6 && !weeks[first].n) { first++; }   // skip empty weeks before the first record, keep at least 6
+    var first = 0; while (first < weeks.length - 6 && !weeks[first].n) { first++; }
     weeks = weeks.slice(first);
     var last = weeks.length - 1;
     var max = Math.max.apply(null, weeks.map(function (w) { return w.n; }).concat([1]));
@@ -206,7 +206,7 @@
       if (!UI.canOpen) { return; }
       var hit = ev.target && ev.target.closest && ev.target.closest("[data-lesson]");
       if (hit && el.contains(hit) && !box.contains(hit)) { detail(el, hit.getAttribute("data-lesson")); return; }
-      if (ev.target === box) { closeDetail(el); }   // click outside the panel
+      if (ev.target === box) { closeDetail(el); }
     };
     el.onkeydown = function (ev) {
       if (UI.open) {
@@ -251,9 +251,9 @@
       if (!d) { el.innerHTML = '<div class="w-empty">Growing Pains feed not available yet (no lesson notes in the Brain and no lessons.json export).</div>'; UI.sig = ""; return; }
       var L = arr(d.lessons), V = arr(d.violations);
       var sig = (d.week_of || "") + ":" + L.length + ":" + L.map(function (l) { return l.id + (l.last_used || "") + (l.became_rule ? 1 : 0) + occ(l).length; }).join("|").length;
-      UI.canOpen = !(ctx && ctx.view === "external");   // lesson text stays out of the external demo view
+      UI.canOpen = !(ctx && ctx.view === "external");
       UI.L = L;
-      if (el.nodeType === 1 && el.querySelector(".lr-gridbox") && sig === UI.sig) { return; }   // unchanged: keep filter, search, scroll and an open lesson
+      if (el.nodeType === 1 && el.querySelector(".lr-gridbox") && sig === UI.sig) { return; }
       UI.sig = sig;
       el.innerHTML = '<div class="lr-wrap">' + tiles(L) + '<div class="lr-two">' + ladder(L) + timeline(L) + "</div>" + watch(L, V) +
         '<div class="lr-gridbox">' + grid(L) + "</div>" +

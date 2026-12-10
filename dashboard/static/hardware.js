@@ -17,7 +17,7 @@
     "network": SVG('<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>')
   };
   var SELF_MESSAGE = "You're on this machine. Launch from another device to test remote access.";
-  var current = null, bound = false;   // Home is re-rendered on every visit; page-wide listeners bind once
+  var current = null, bound = false;
 
   function icon(key) { return ICONS[key] || ICONS.server; }
   function dotState(st) { if (!st || st.reachable == null) { return "grey"; } return st.reachable ? "green" : "red"; }
@@ -119,7 +119,7 @@
       var d = dev(id), a = d && d.actions[i];
       if (!a) { return; }
       if (d.self) { showMsg(id, reg.self_message || SELF_MESSAGE, "warn", 10000); return; }
-      if (a.protocol === "https" && !reg.viewer_local) {   // viewer on another machine: its own browser opens the tab
+      if (a.protocol === "https" && !reg.viewer_local) {
         var w = window.open("", "_blank");
         if (w) { w.opener = null; w.location.href = a.url; showMsg(id, "Opened " + a.label + " in a new tab", "ok", 4000); }
         else { showMsg(id, "The browser blocked the new tab. Open " + a.url + " yourself.", "err", 15000); }
@@ -179,7 +179,7 @@
       return loading;
     }
     function poll() {
-      if (document.hidden) { return; }   // paused while the tab is hidden; resumes on visibilitychange
+      if (document.hidden) { return; }
       (loading || reload()).then(function () {
         if (!reg || !reg.devices.length) { return; }
         return getJson("/api/hardware/status").then(function (j) {
@@ -187,13 +187,13 @@
           status = {}; j.data.forEach(function (s) { status[s.id] = s; });
           paintStatus();
         });
-      }).catch(function () { status = {}; paintStatus(); });   // unknown: grey dots
+      }).catch(function () { status = {}; paintStatus(); });
     }
     if (current) { current.closeMenu(); }
     current = {reload: reload, poll: poll, closeMenu: closeMenu, onDocClick: onDocClick, card: card};
     if (!bound) {
       bound = true;
-      document.addEventListener("click", function (ev) { if (current) { current.onDocClick(ev); } }, true);   // capture: before the details panel handler
+      document.addEventListener("click", function (ev) { if (current) { current.onDocClick(ev); } }, true);
       document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && current) { current.closeMenu(); } });
       document.addEventListener("visibilitychange", function () { if (!document.hidden && current && current.card()) { current.poll(); } });
     }

@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
-  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };   // opens the shared details panel
+  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };
   var arr = function (x) { return Array.isArray(x) ? x : []; };
   var PALETTE = [[61, 122, 53], [179, 32, 52], [42, 79, 154], [31, 111, 106]];
   var MUTED = [154, 160, 184];
@@ -270,7 +270,7 @@
           KG.nodes.push({ x: box.ox + (0.5 + (L.x / BM.TW - 0.5) * CROWN_W) * box.W, y: box.oy + L.y / BM.TH * box.H, k: "know", c: CREAM, css: L.c.col, al: L.al, a: false, clump: 0, name: "",
             ph: L.ph, dist: 0, r: L.sz * 0.62 * sc, pod: "" });
         });
-        KG.sections = null;   // section names stay off this tree (external view); they are on the Brain tree
+        KG.sections = null;
         brainLeaves = BM.leaves.length > 0; KG.brain = brainLeaves;
       } catch (e) { brainLeaves = false; KG.brain = false; }
     }
@@ -528,7 +528,7 @@
 
 
     KG.clusters.forEach(function (cl) {
-      if (KG.brain && hiArea !== cl.name) { return; }   // 2.3.0: with the real Brain as the canopy, an area cloud shows only while it is picked
+      if (KG.brain && hiArea !== cl.name) { return; }
       var dim = hiArea && hiArea !== cl.name ? 0.25 : 0.95;
       if (hiPod) { dim *= 0.75; }
       var breath = (0.22 + 0.18 * (0.5 + 0.5 * Math.sin((now / 8000) * Math.PI * 2 + cl.ph))) * dens;
@@ -553,7 +553,7 @@
       g.drawImage(KG.layer, 0, 0, w, h);
       g.globalAlpha = 1;
     }
-    if (KG.brain && KG.sections && !hiPod && !hiArea) {   // the ten main sections, named in their colours
+    if (KG.brain && KG.sections && !hiPod && !hiArea) {
       g.textAlign = "center"; g.font = "600 " + Math.max(8.5, Math.min(11, KG.W / 70)) + "px system-ui"; g.lineWidth = 3; g.strokeStyle = "rgba(14,16,31,.85)";
       KG.sections.forEach(function (sx) { g.globalAlpha = 0.9; g.strokeText(sx.name, sx.x, sx.y); g.fillStyle = sx.col; g.fillText(sx.name, sx.x, sx.y); });
       g.globalAlpha = 1; g.textAlign = "start";
@@ -830,7 +830,7 @@
     st.hw = data.hardware || null;
     st.oll = data.ollama || null;
     st.rootStatus = buildRootStatuses(st.hw, st.kn, st.oll);
-    st.KG.bg = data.brain_canopy && data.brain_canopy.ok ? data.brain_canopy : null;   // shape only: this widget is tagged external, so no titles or names
+    st.KG.bg = data.brain_canopy && data.brain_canopy.ok ? data.brain_canopy : null;
     st.reduce = prefersReduce();
     refreshSide(st);
     var canvas = st.canvas;

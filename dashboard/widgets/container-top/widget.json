@@ -1,0 +1,16 @@
+{
+ "id": "container-top",
+ "title": "Containers",
+ "version": "1.0.0",
+ "page": "status",
+ "tag": "internal",
+ "size": {
+  "w": 6,
+  "h": 5
+ },
+ "refresh_s": 60,
+ "data": [
+  "containers"
+ ],
+ "entry": "widget.js"
+}

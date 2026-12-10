@@ -94,34 +94,108 @@
       sel("st", "Status", S.ix.st, [["all", "Any status"]].concat(Object.keys(sts).sort().map(function (x) { return [x, x || "(blank)"]; }))) + "</div>" +
       '<div class="bc-res">' + catalogResults() + "</div>";
   }
-  function today() {
-    var it = arr(D.items), notes = it.filter(function (i) { return i.kind === "note"; }).length, src = it.filter(function (i) { return i.kind === "source"; }).length;
-    var recent = it.filter(function (i) { var a = ageDays(i.date); return a != null && a <= 7; });
-    var lines = D.today ? D.today.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") :
-      "<li>Index generation " + esc(D.generation) + " (" + esc(D.version) + "), published " + esc(D.published_at) + ".</li>" +
-      "<li>Filed: " + it.length + " items (" + notes + " notes, " + src + " sources, " + (it.length - notes - src) + " inbox).</li>" +
-      "<li>Cards built: " + D._built + " of " + it.length + ". The rest wait for the card backlog.</li>" +
-      "<li>Dated in the last 7 days: " + recent.length + ".</li>" +
-      '<li class="muted">today.md is not on the NAS yet; the card pipeline writes it. These lines are worked out from the index.</li>';
-    var gaps = D.gaps ? D.gaps.map(function (g) { return "<li>" + esc(g) + "</li>"; }).join("") : '<li class="muted">gaps.md is not on the NAS yet. Questions the Brain cannot answer go there and become research cards.</li>';
-    var rc = it.filter(function (i) { return i.kind === "note"; }).map(function (i) {
-      var r = []; if (!i.source) { r.push("Needs a source"); } if (/^(unknown|open|)$/i.test(i.status)) { r.push("Status " + (i.status || "blank")); }
-      var a = ageDays(i.date); if (a != null && a > 60) { r.push("Aging, " + a + " days"); } if (a == null) { r.push("Undated"); }
-      return r.length ? { i: i, r: r.join(" · ") } : null;
-    }).filter(Boolean);
-    var paths = D.paths ? D.paths.map(function (p) {
-      return '<div><b>' + esc(p.name) + '</b> <span class="sub">' + esc(p.desc || "") + '</span><div class="bc-chips" style="margin-top:6px">' +
-        arr(p.steps).map(function (id, k) { var x = find(id); return x ? '<button type="button" class="bc-chip" data-act="open" data-id="' + esc(id) + '">' + (k + 1) + " · " + esc((x.card && x.card.title) || x.title) + "</button>" : ""; }).join("") + "</div></div>";
-    }).join("") : '<span class="sub">No learning paths yet. They live in cards/paths.json on the NAS as ordered card ids.</span>';
-    return '<div class="bc-panels"><div class="bc-panel"><h4>Today</h4><span class="sub">The one daily read. Under 20 lines.</span><ul>' + lines + "</ul></div>" +
-      '<div class="bc-panel"><h4>Gaps</h4><span class="sub">Questions the Brain could not answer.</span><ul>' + gaps + "</ul></div>" +
-      '<div class="bc-panel"><h4>Re-check queue</h4><span class="sub">' + rc.length + " notes missing a source, with an open or unknown status, undated, or older than 60 days.</span>" +
-      rc.slice(0, 25).map(function (x) { return '<button type="button" class="bc-rc" data-act="open" data-id="' + esc(x.i.id) + '"><span>' + esc(x.i.title) + '</span><span class="r">' + esc(x.r) + "</span></button>"; }).join("") +
-      (rc.length > 25 ? '<span class="sub">and ' + (rc.length - 25) + " more in the Library index.</span>" : "") + "</div>" +
-      '<div class="bc-panel" style="grid-column:1/-1"><h4>Learning paths</h4>' + paths + "</div></div>";
-  }
 
-  function ring() {   // 1.14.0 (Owner 12:51 ET "This should be multi collored"): class colors; freshness is the thin outer band
+
+
+  function etTime(iso) {
+    var d = new Date(iso); if (isNaN(d)) { return ""; }
+    try { var day = d.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }), now = new Date().toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+      return (day === now ? "" : day + ", ") + d.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }); } catch (e) { return String(iso).slice(0, 16).replace("T", " "); }
+  }
+  function nf(n) { return (+n || 0).toLocaleString("en-US"); }
+  function pct(a, b) { return b ? Math.round(100 * a / b) + "%" : "–"; }
+  function recheck() {
+    var by = { "Needs a source": [], "Status open or blank": [], "Undated": [], "Older than 60 days": [] };
+    arr(D.items).forEach(function (i) {
+      if (i.kind !== "note") { return; }
+      var a = ageDays(i.date), hit = false;
+      if (!i.source) { by["Needs a source"].push(i); hit = true; }
+      if (/^(unknown|open|)$/i.test(i.status || "")) { by["Status open or blank"].push(i); hit = true; }
+      if (a == null) { by["Undated"].push(i); hit = true; } else if (a > 60) { by["Older than 60 days"].push(i); hit = true; }
+      if (hit) { (by._all = by._all || []).push(i); }
+    });
+    return by;
+  }
+  function tdRow(act, v, label, chip, why) {
+    return '<div class="bc-td-r" role="button" tabindex="0" data-act="' + act + '" data-v="' + esc(v) + '">' + (chip || "") + '<span class="tx">' + esc(label) + '</span><span class="why">' + esc(why || "") + "</span></div>";
+  }
+  function tdGroup(title, count, rows, moreAct, total) {
+    return '<div class="bc-td-g"><div class="bc-td-h"><span>' + esc(title) + '</span><b>' + esc(count) + "</b></div>" + rows.slice(0, 3).join("") +
+      (total > 3 ? '<button type="button" class="bc-td-more" data-act="' + moreAct + '">View all ' + total + "</button>" : "") + "</div>";
+  }
+  function today() {
+    var T = G.today, rc = recheck(), rcN = arr(rc._all).length;
+    var gapsN = T && T.gaps && T.gaps.count != null ? T.gaps.count : (D.gaps ? D.gaps.length : null);
+    if (!T || !T.ok) {
+      return '<div class="ds-state"><span class="ds-state-ic">i</span><div><b>No daily read yet</b><span>' + esc((T && T.note) || "The Brain's daily summary is not available right now; it refreshes every five minutes.") + "</span></div></div>";
+    }
+    var jobs = arr(T.jobs), fails = jobs.filter(function (j) { return j.failed; }).length, P = T.pipeline || {}, held = (T.held && T.held.count) || 0, al = arr(T.alerts);
+    var att = jobs.length + (held ? 1 : 0) + al.length;
+    var kpi = function (act, label, val, note, cls) { return '<button type="button" class="ds-kpi bc-kpi' + (cls ? " " + cls : "") + '" data-act="' + act + '"><span class="k-l">' + esc(label) + '</span><span class="k-v">' + esc(val) + '</span><span class="k-n">' + esc(note) + "</span></button>"; };
+    var h = '<div class="bc-td"><div class="ds-kpis bc-kpis">' +
+      kpi("td-jobs", "Jobs failing, last 24 h", jobs.length, jobs.length ? nf(T.job_events) + " failed runs" : "Every job ran clean", fails ? "crit" : jobs.length ? "warn" : "") +
+      kpi("td-pipe", "Card drafts, last 24 h", nf(P.drafts), P.runs ? pct(P.passed, P.points) + " of points passed" : "No pipeline run in 24 h", P.runs ? "" : "warn") +
+      kpi("td-rc", "Notes to re-check", nf(rcN), "of " + nf(arr(D.items).filter(function (i) { return i.kind === "note"; }).length) + " notes", rcN ? "warn" : "") +
+      kpi("td-gaps", "Open questions", gapsN == null ? "–" : nf(gapsN), gapsN == null ? "Question log not started" : "Questions the Brain could not answer", "") + "</div>";
+    var jr = jobs.slice().sort(function (a, b) { return (b.failed ? 1 : 0) - (a.failed ? 1 : 0) || b.count - a.count; }).map(function (j) {
+      return tdRow("td-job", j.job, j.name, '<span class="ds-chip ' + (j.failed ? "crit" : "warn") + '">' + (j.failed ? "Failing" : "Stopped") + "</span>",
+        (j.count > 1 ? j.count + "× · " : "") + etTime(j.last_at));
+    });
+    if (held) { jr.push(tdRow("td-held", "", "Inbox folders held with no class home", '<span class="ds-chip warn">Held</span>', held + " folders")); }
+    al.forEach(function (a, k) { jr.push(tdRow("td-alert", String(k), a.text, '<span class="ds-chip warn">Alert</span>', etTime(a.at))); });
+    var att0 = jr.length ? tdGroup("Needs attention", att, jr, "td-jobs", jr.length) :
+      '<div class="bc-td-g"><div class="bc-td-h"><span>Needs attention</span><b>0</b></div><span class="bc-td-q">Nothing failed or was held in the last 24 hours.</span></div>';
+    var last = P.last, tr = arr(P.trend), mx = Math.max.apply(null, [1].concat(tr.map(function (r) { return r.drafts; })));
+    var pipe = '<div class="bc-td-g"><div class="bc-td-h"><span>Card pipeline</span><b>' + nf(P.drafts) + "</b></div>" +
+      (last ? '<div class="bc-td-s">Last run ' + esc(etTime(last.at)) + ": " + nf(last.drafts) + " drafts, " + nf(last.parked) + " parked; " + nf(last.passed) + " of " + nf(last.points) + " points passed (" + pct(last.passed, last.points) + ")" + (last.failed ? ", " + last.failed + " failed" : "") + ".</div>" : '<span class="bc-td-q">No pipeline run recorded yet.</span>') +
+      (tr.length ? '<div class="bc-td-bars" role="img" aria-label="Card drafts per pipeline run, last ' + tr.length + ' runs">' + tr.map(function (r) {
+        var hgt = Math.max(4, Math.round(56 * r.drafts / mx)), ok = r.points ? r.passed / r.points : 0;
+        return '<button type="button" class="bc-td-bar" data-act="td-pipe" title="' + esc(etTime(r.at) + ": " + nf(r.drafts) + " drafts, " + pct(r.passed, r.points) + " of points passed") + '" style="height:' + hgt + 'px"><i style="height:' + Math.round(100 * ok) + '%"></i></button>';
+      }).join("") + '</div><div class="bc-td-leg"><span><i class="a"></i>Drafts per run</span><span><i class="b"></i>Share of points that passed</span></div>' : "") + "</div>";
+    var rk = ["Needs a source", "Status open or blank", "Undated", "Older than 60 days"].filter(function (k) { return rc[k].length; });
+    var rcg = tdGroup("Re-check queue", nf(rcN), rk.map(function (k) { return tdRow("td-rck", k, k, "", nf(rc[k].length) + " notes"); }), "td-rc", rk.length);
+    var paths = D.paths ? arr(D.paths) : [];
+    var lp = paths.length ? tdGroup("Learning paths", paths.length, paths.map(function (p, k) { return tdRow("td-path", String(k), p.name, "", arr(p.steps).length + " cards"); }), "td-paths", paths.length) :
+      '<div class="bc-td-g"><div class="bc-td-h"><span>Learning paths</span><b>0</b></div><span class="bc-td-q">None yet.</span></div>';
+    return h + '<div class="bc-td-grid">' + att0 + pipe + rcg + lp + '</div><div class="bc-td-foot">From the Brain\'s daily read, last ' + esc(T.window_h || 24) + " hours" + (T.written_at ? ", updated " + esc(etTime(T.written_at)) : "") + ". Times are Eastern.</div></div>";
+  }
+  function todayDetail(a, v) {
+    var T = G.today || {}, jobs = arr(T.jobs), P = T.pipeline || {};
+    if (a === "td-job") {
+      var j = jobs.filter(function (x) { return x.job === v; })[0]; if (!j) { return null; }
+      return { kind: "Job", title: j.name, state: j.failed ? "red" : "amber", badges: [j.failed ? "Failing" : "Stopped", j.owner ? "Owner " + j.owner : ""],
+        stats: [[j.count, "runs in 24 h"], [j.failed, "failed"], [j.parked, "stopped"]], facts: [["Latest", j.reason], ["Last run", etTime(j.last_at)]],
+        table: { title: "Runs, newest first", head: ["When (ET)", "Result", "What happened"], rows: arr(j.events).map(function (e) { return [etTime(e.at), e.state === "FAILED" ? "Failed" : "Stopped", e.reason]; }) },
+        note: "From the Brain's daily read (today.md), last 24 hours." };
+    }
+    if (a === "td-jobs") {
+      return { kind: "Today", title: "Needs attention, last 24 hours", stats: [[jobs.length, "jobs"], [T.job_events || 0, "failed or stopped runs"], [(T.held && T.held.count) || 0, "folders held"]],
+        table: { head: ["Job", "Result", "Times", "Last (ET)", "Latest reason"], rows: jobs.map(function (j) { return [j.name, j.failed ? "Failing" : "Stopped", j.count, etTime(j.last_at), j.reason]; }) },
+        lists: [["Alerts", arr(T.alerts).map(function (x) { return etTime(x.at) + " · " + x.text; })], ["Inbox holds", arr(T.held && T.held.events).map(function (x) { return etTime(x.at) + " · " + x.folders + " folders held with no class home"; })]],
+        note: "Each job's own log has the technical detail." };
+    }
+    if (a === "td-held") { return { kind: "Today", title: "Inbox folders held", lists: [["Holds", arr(T.held && T.held.events).map(function (x) { return etTime(x.at) + " · " + x.folders + " folders held with no class home"; })]], note: "The inbox gate holds a folder until a class is chosen for it." }; }
+    if (a === "td-alert") { var x = arr(T.alerts)[+v]; return x ? { kind: "Alert", title: x.text, facts: [["When", etTime(x.at)]] } : null; }
+    if (a === "td-pipe") {
+      return { kind: "Card pipeline", title: "Card drafts, last 24 hours", stats: [[nf(P.drafts), "drafts"], [nf(P.parked), "parked"], [pct(P.passed, P.points), "of points passed"], [P.runs || 0, "runs"]],
+        table: { title: "Recent runs", head: ["Run (ET)", "Version", "Drafts", "Parked", "Points passed", "Failed"], rows: arr(P.trend).slice().reverse().map(function (r) { return [etTime(r.at), r.version, nf(r.drafts), nf(r.parked), nf(r.passed) + " of " + nf(r.points), r.failed]; }) },
+        note: "A parked draft waits for its span and support checks." };
+    }
+    if (a === "td-rc" || a === "td-rck") {
+      var rc = recheck(), keys = a === "td-rck" ? [v] : ["Needs a source", "Status open or blank", "Undated", "Older than 60 days"];
+      return { kind: "Re-check queue", title: a === "td-rck" ? v : "Notes to re-check", stats: keys.map(function (k) { return [nf(arr(rc[k]).length), k.toLowerCase()]; }),
+        lists: keys.map(function (k) { return [k, arr(rc[k]).slice(0, 200).map(function (i) { return i.title + (i.division ? " (" + i.division + ")" : ""); })]; }),
+        note: "Open a note from the Catalog tab to fix it. Lists show the first 200." };
+    }
+    if (a === "td-gaps") {
+      var gl = T.gaps && T.gaps.lines ? T.gaps.lines : arr(D.gaps);
+      return { kind: "Gaps", title: "Open questions", text: gl.length ? [] : [["Not started", "When the Brain cannot answer a question, it goes in gaps.md on the NAS and becomes a research card."]], lists: [["Questions", gl]] };
+    }
+    if (a === "td-paths") { return { kind: "Learning paths", title: "Learning paths", stats: [[arr(D.paths).length, "paths"]], table: { head: ["Path", "Cards"], rows: arr(D.paths).map(function (p) { return [p.name, arr(p.steps).length]; }) } }; }
+    if (a === "td-path") { var p = arr(D.paths)[+v]; return p ? { kind: "Learning path", title: p.name, text: [["About", p.desc || ""]], lists: [["Steps", arr(p.steps).map(function (id, k) { var x = find(id); return (k + 1) + ". " + (x ? ((x.card && x.card.title) || x.title) : id); })]] } : null; }
+    return null;
+  }
+  function ring() {
     var cl = arr(D.classes), sum = 0; cl.forEach(function (c) { sum += Math.max(c.total, 2); });
     var acc = 0, stops = [], fstops = [], labels = "", prevM = -99, flip = false;
     cl.forEach(function (c, i) {
@@ -226,7 +300,7 @@
     var host = EL.querySelector(".bc-treehost"); if (!host) { return; }
     var a = G.act; if (!a || a.state !== "ok") { G.state = "nodata"; } else { var ag = (Date.now() - new Date(a.written_at).getTime()) / 1000; G.state = isNaN(ag) || ag > 900 ? "stale" : "live"; }
     G.kn = G.knw;
-    if (G.tree) { try { G.tree.destroy(); } catch (e) { /* gone */ } G.tree = null; }
+    if (G.tree) { try { G.tree.destroy(); } catch (e) {  } G.tree = null; }
     var need = window.ConucoBrainTree ? Promise.resolve() : loadOnce("link", "href", "/widgets/brain-board/widget.css").then(function () { return loadOnce("script", "src", "/widgets/brain-board/tree.js"); });
     need.then(function () {
       var TR = window.ConucoBrainTree; if (!TR) { throw new Error("tree engine missing"); }
@@ -244,7 +318,7 @@
     var tip = EL.querySelector(".bc-nuctip"), cx = cv.getContext("2d"), M = nucModel(), N = M.nodes, E = M.edges;
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var mono = (getComputedStyle(EL).getPropertyValue("--mono") || "").trim() || "ui-monospace, monospace";
-    if (NUC.raf && typeof cancelAnimationFrame === "function") { cancelAnimationFrame(NUC.raf); NUC.raf = 0; }   // end the previous loop now
+    if (NUC.raf && typeof cancelAnimationFrame === "function") { cancelAnimationFrame(NUC.raf); NUC.raf = 0; }
     var W = 0, H = 0, dpr = 1, P = null, hover = -1, t = 0, me = {}; NUC.run = me;
     function size() {
       var nw = Math.round(cv.clientWidth || 0), nh = Math.round(cv.clientHeight || 0); if (!nw || !nh) { return false; }
@@ -354,9 +428,9 @@
     return h;
   }
   function browse() {
-    if (S.view !== "shelves") { S.view = "shelves"; }   // 1.4.1: the Tree, Ring and Nucleus views are retired; the Brain tree lives on the Brain board
+    if (S.view !== "shelves") { S.view = "shelves"; }
     var v = S.view === "tree" ? treeView() : S.view === "nucleus" ? nucleus() : S.view === "shelves" ? shelves() : ring();
-    return '<div class="bc-top"><div class="bc-views" role="group" aria-label="Choose a view">' + /* 1.4.1 (Owner 2026-11-10 16:29 ET "I dont need two of these", 16:30 "There are two on the brain dash board"): one Brain tree per page, the one on the Brain board; Browse is Shelves only */ "" +
+    return '<div class="bc-top"><div class="bc-views" role="group" aria-label="Choose a view">' +  "" +
       '</div><div class="bc-legend">' + ["fresh", "aging", "stale"].map(function (k) { return '<span><i class="bc-sw" style="background:' + FR[k][0] + '"></i>' + FR[k][2] + "</span>"; }).join("") + "</div></div>" +
       '<div class="bc-cols"><div class="bc-main">' + v + '</div><aside class="bc-side" aria-label="Selected class and division">' + side() + "</aside></div>";
   }
@@ -389,28 +463,28 @@
       '</div><div class="bc-stats"><span><b>' + arr(D.items).length + "</b> items</span><span><b>" + arr(D.classes).length + "</b> classes</span><span><b>" + D._built + "</b> cards built</span><span>index " + esc((D.generation || "").slice(0, 15)) + "</span></div></div>" +
       body + cardPanel();
     if (S.tab === "browse" && S.view === "nucleus") { startNucleus(); }
-    if (S.tab === "browse" && S.view === "tree") { startTree(); } else if (G.tree) { try { G.tree.destroy(); } catch (e) { /* gone */ } G.tree = null; }
+    if (S.tab === "browse" && S.view === "tree") { startTree(); } else if (G.tree) { try { G.tree.destroy(); } catch (e) {  } G.tree = null; }
   }
 
   ConucoWidgets.register("brain-catalog", {
     render: function (el, data, ctx) {
       var d = data && data.brain_index; CTX = ctx;
-      G.act = data && data.brain_activity; G.knw = data && data.knowledge;
+      G.act = data && data.brain_activity; G.knw = data && data.knowledge; G.today = data && data.brain_today;
       if (data && data.brain_graph && data.brain_graph.ok) { if (!G.bg || G.bg.generation !== data.brain_graph.generation) { G.bg = data.brain_graph; G.cyPos = null; } }
-      if (G.cy && G.cyGlow) { try { G.cyGlow(); } catch (e) { /* graph gone */ } }
-      if (G.tree) { try { G.tree.update(); } catch (e) { /* tree gone */ } }
+      if (G.cy && G.cyGlow) { try { G.cyGlow(); } catch (e) {  } }
+      if (G.tree) { try { G.tree.update(); } catch (e) {  } }
       if (!d || !d.ok) { el.innerHTML = '<div class="w-empty">Brain catalog not available yet' + (d && d.error ? ": " + esc(d.error) : "") + ".</div>"; return; }
 
 
-      var pg0 = (ctx && ctx.page) || "brain", key = (d.generation || "") + ":" + arr(d.items).length + ":" + Object.keys(d.cards || {}).length + ":" + (G.bg ? G.bg.generation : "nograph");
+      var pg0 = (ctx && ctx.page) || "brain", key = (d.generation || "") + ":" + arr(d.items).length + ":" + Object.keys(d.cards || {}).length + ":" + (G.bg ? G.bg.generation : "nograph") + ":" + (G.today ? G.today.now + ":" + G.today.job_events : "notoday");
       if (el === EL && key === S.key && S.page === pg0 && D) { return; }
       S.key = key;
       D = prep(d); EL = el;
 
       var pg = (ctx && ctx.page) || "brain";
       if (S.tab === "index") { S.tab = "catalog"; }
-      if (S.page !== pg) {   // page switch: every filter and selection starts clean (review fix: no state bleed between pages)
-        S.page = pg; S.tab = "browse"; S.view = "shelves"; S.card = null;   // 1.4.0: opens on Shelves; the Tree view is one click away   // 1.17.1: Home opens on the live Nucleus graph (Owner 2026-11-10 12:25 ET)
+      if (S.page !== pg) {
+        S.page = pg; S.tab = "browse"; S.view = "shelves"; S.card = null;
         S.q = ""; S.cls = "all"; S.bcls = null; S.div = null; S.limit = 120; S.ix = { q: "", cls: "all", kind: "all", st: "all" };
       }
       el.onclick = function (ev) {
@@ -423,6 +497,7 @@
         else if (a === "open") { S.card = t.getAttribute("data-id"); } else if (a === "close") { S.card = null; }
         else if (a === "ans") { var p = v.split("|"); S.ans[p[0]] = +p[1]; }
         else if (a === "url") { if (ctx && ctx.open) { ctx.open(v); } return; }
+        else if (/^td-/.test(a)) { var sp = todayDetail(a, v); if (sp && ctx && typeof ctx.detail === "function") { ctx.detail(sp); } return; }
         paint();
         if (a === "open" || a === "ans") { var f = EL.querySelector && EL.querySelector(".bc-card"); if (f && f.focus) { f.setAttribute("tabindex", "-1"); if (a === "open") { f.focus(); } } }
       };
@@ -436,9 +511,11 @@
         if (k === "cls") { S.cls = t.value; } else { S.ix[k] = t.value; } S.limit = 120;
         var x = EL.querySelector(".bc-res"); if (x) { x.innerHTML = catalogResults(); }
       };
-      el.onkeydown = function (ev) { if (ev && ev.key === "Escape" && S.card) { S.card = null; paint(); } };
+      el.onkeydown = function (ev) {
+        if (ev && (ev.key === "Enter" || ev.key === " ") && ev.target && ev.target.getAttribute && ev.target.getAttribute("role") === "button" && ev.target.click) { ev.preventDefault(); ev.target.click(); return; }
+        if (ev && ev.key === "Escape" && S.card) { S.card = null; paint(); } };
       var a = typeof document !== "undefined" ? document.activeElement : null;
-      if (a && el.contains && el.contains(a) && (a.tagName === "INPUT" || a.tagName === "SELECT")) { return; }   // do not repaint under someone typing
+      if (a && el.contains && el.contains(a) && (a.tagName === "INPUT" || a.tagName === "SELECT")) { return; }
       paint();
     }
   });

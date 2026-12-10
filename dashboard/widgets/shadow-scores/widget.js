@@ -7,7 +7,7 @@
 (function () {
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var arr = function (x) { return Array.isArray(x) ? x : []; };
-  var editing = function (el) {   // do not redraw over what someone is typing
+  var editing = function (el) {
     var ae = typeof document !== "undefined" ? document.activeElement : null;
     return !!(ae && el.innerHTML && el.contains && el.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
   };

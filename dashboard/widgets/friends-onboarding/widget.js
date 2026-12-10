@@ -53,7 +53,7 @@
       all(el, "[data-add]").forEach(function (b) { b.onclick = function () { keep(); var k = b.getAttribute("data-add"); st.ans[k] = arr(st.ans[k]); st.ans[k].push({}); draw(); }; });
       var sel = el.querySelector("[data-f=product]"); if (sel) { sel.onchange = function () { keep(); draw(); }; }
       var imp = el.querySelector("[data-act=import]");
-      if (imp) { imp.onchange = function () { var f = imp.files && imp.files[0]; if (!f || f.size > 65536) { return; } var rd = new FileReader(); rd.onload = function () { try { var o = JSON.parse(rd.result); if (o && typeof o === "object") { st.ans = o.answers || o; st.i = secs.length - 1; draw(); } } catch (e) { /* not JSON: ignore */ } }; rd.readAsText(f); }; }
+      if (imp) { imp.onchange = function () { var f = imp.files && imp.files[0]; if (!f || f.size > 65536) { return; } var rd = new FileReader(); rd.onload = function () { try { var o = JSON.parse(rd.result); if (o && typeof o === "object") { st.ans = o.answers || o; st.i = secs.length - 1; draw(); } } catch (e) {  } }; rd.readAsText(f); }; }
       var out = el.querySelector(".w-out");
       var act = function (kindAct) { ctx.submit(kindAct, {kind: kind, answers: st.ans}).then(function (r) {
         if (!r.ok) { out.innerHTML = "<div class=\"w-err\">" + esc(r.error) + "</div>"; return; }

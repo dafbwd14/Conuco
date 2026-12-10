@@ -45,7 +45,7 @@
       if (!b || !b.config) { el.innerHTML = "<div class=\"w-muted\">Bridge settings are on the admin site (or dev and pre-prod for testing).</div>"; return; }
       var sig = JSON.stringify(b.config);
       if (!UI.cfg || (!UI.dirty && sig !== UI.sig)) { UI.cfg = clone(b.config); UI.sig = sig; }
-      if (UI.dirty && el.innerHTML) { return; }       // never redraw over unsaved edits
+      if (UI.dirty && el.innerHTML) { return; }
       draw(el, ctx, b);
       el.onchange = el.oninput = function (ev) {
         var t = ev.target, c = UI.cfg, sh = c.shadow = c.shadow || {}, up = c.upscale = c.upscale || {};

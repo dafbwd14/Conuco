@@ -1,7 +1,7 @@
 {
  "id": "brain-catalog",
  "title": "Brain catalog",
- "version": "1.4.1",
+ "version": "1.5.0",
  "page": "brain",
  "pages": [
   "home",
@@ -17,7 +17,8 @@
   "brain_index",
   "brain_graph",
   "brain_activity",
-  "knowledge"
+  "knowledge",
+  "brain_today"
  ],
  "entry": "widget.js"
 }

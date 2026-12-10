@@ -31,10 +31,10 @@
           a.href = URL.createObjectURL(new Blob([text], {type: "application/json"}));
           var gi = out.querySelector("[data-act=issue]");
           if (gi) {
-            gi.href = b.issue_new + "?labels=bug";    // empty form: the report leaves this machine only when the user pastes it (GitHub release review, finding 2)
+            gi.href = b.issue_new + "?labels=bug";
             out.querySelector("[data-act=copy]").onclick = function () {
               var done = function (ok) { msg.className = ok ? "w-msg" : "w-msg w-err"; msg.textContent = ok ? "Copied. Paste it into the GitHub form." : "Could not copy: use Save as a file and attach it."; };
-              if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text)   // exactly the scrubbed report shown above, nothing read from the page again (GitHub review r2, finding 1)
+              if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text)
                   .then(function () { done(true); }, function () { done(false); }); } else { done(false); }
             };
           }

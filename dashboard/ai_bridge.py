@@ -34,6 +34,7 @@ import argparse
 import datetime
 import fcntl
 import hashlib
+import http.client
 import json
 import math
 import os
@@ -43,12 +44,68 @@ import secrets
 import shutil
 import sys
 import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
-VERSION = "1.1.2"
+VERSION = "1.1.4"
 BASE = os.path.expanduser("~/.conuco/bridge")
 INBOX = os.path.expanduser("~/conuco/bridge/inbox")
 OLLAMA = "http://127.0.0.1:11434"
+
+
+
+QUEUE = os.environ.get("CONUCO_LLM_QUEUE_URL") or "http://127.0.0.1:11436"
+QUEUE_HOSTS = ("127.0.0.1", "localhost", "::1", "host.docker.internal")
+MODEL_CHECK_TTL_S = 600
+
+
+def _queue_url(url):
+    pass
+    try:
+        u = urllib.parse.urlsplit(str(url or ""))
+        host = u.hostname
+        u.port
+    except ValueError:
+        raise BridgeError("the local model queue address is not a valid URL: %r" % str(url)[:80])
+    if host is None or u.scheme != "http" or host not in QUEUE_HOSTS or u.username or u.password or u.path not in ("", "/"):
+        raise BridgeError("the local model queue address must be http on this Mac, got %r" % str(url)[:80])
+    return "http://%s%s" % (u.netloc.split("@")[-1], "")
+
+
+QUEUE_DOWN = "the local model queue is not reachable from this site"
+
+
+def _plain(e):
+    pass
+    if isinstance(e, urllib.error.HTTPError):
+        try:
+            why = str(json.loads(e.read(65536).decode("utf-8")).get("error") or "")
+        except Exception:
+            why = ""
+        if "remote did not answer" in why or "offline on this machine" in why:
+            return "the machine that runs it did not answer"
+        if e.code == 400:
+            return "the local model queue turned the request down"
+        return "the local model queue could not serve it right now"
+    s = str(e)
+    if (isinstance(e, ConnectionRefusedError) or isinstance(e, urllib.error.URLError)
+            or "Connection refused" in s or "Errno 111" in s or "Errno 61" in s):
+        return QUEUE_DOWN
+    if isinstance(e, TimeoutError) or "timed out" in s:
+        return "it took too long to answer"
+    if isinstance(e, http.client.HTTPException):
+        return "its answer was cut off"
+    if isinstance(e, ValueError):
+        return "its answer was not in the expected form"
+    return "it could not be reached"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
 TRAIN_LOCK = os.path.expanduser("~/conuco/beta/train.lock")
 NIGHT = ((0, 30), (6, 10))
 SITES = ("admin", "dev", "preprod", "prod")
@@ -390,16 +447,105 @@ def is_sealed(base, site, task_id, model_id):
 
 
 class Ollama:
-    def __init__(self, url=OLLAMA):
-        self.url = url
+    pass
+    def __init__(self, url=QUEUE):
+        self.url = _queue_url(url)
+
+    def chat(self, model, prompt, num_predict=8, temperature=0, timeout=180, job="dashboard"):
+        body = json.dumps({"model": model, "stream": False, "think": False,
+                           "messages": [{"role": "user", "content": prompt}],
+                           "options": {"temperature": temperature, "num_predict": num_predict}}).encode()
+        req = urllib.request.Request(self.url + "/api/chat", data=body,
+                                     headers={"Content-Type": "application/json", "X-Conuco-Job": job})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect()).open(req, timeout=timeout) as r:
+            d = json.loads(r.read(4 * 2**20).decode("utf-8"))
+        if not isinstance(d, dict) or not isinstance(d.get("message"), dict):
+            raise ValueError("the queue answered without a message")
+        content, n = d["message"].get("content"), d.get("eval_count", 0)
+        if not isinstance(content, str):
+            raise ValueError("the queue's answer is not text")
+        return content.strip(), (n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else 0)
 
     def generate(self, model, prompt, timeout=180):
-        body = json.dumps({"model": model, "prompt": prompt, "stream": False, "think": False,
-                           "options": {"temperature": 0, "num_predict": 8}}).encode()
-        req = urllib.request.Request(self.url + "/api/generate", data=body, headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            d = json.loads(r.read().decode("utf-8"))
-        return str(d.get("response") or ""), int(d.get("eval_count") or 0)
+        return self.chat(model, prompt, num_predict=8, temperature=0, timeout=timeout, job="dashboard-shadow")
+
+
+_MODEL_CHECK = {"at": 0.0, "result": None, "key": None, "running": False}
+_MODEL_CHECK_LOCK = threading.Lock()
+
+
+def _model_check_run(models, client, upscale_model_id=""):
+    out = {"at": _iso(), "models": {}, "unchecked": []}
+    picked = list(models)
+    up = next((m for m in models if m["id"] == upscale_model_id), None)
+    for m in picked:
+        try:
+            text, _ = client.chat(m["model"], "Reply with the single word OK.", num_predict=40, timeout=60,
+                                  job="dashboard-check")
+
+            ok = bool(text)
+            note = "" if re.sub(r"[^a-z]", "", text.lower()) == "ok" else "answered, but not with OK: %s" % text[:40]
+            out["models"][m["id"]] = {"ok": ok, "why": "" if ok else "empty answer", "note": note if ok else ""}
+        except Exception as e:
+            out["models"][m["id"]] = {"ok": False, "why": _plain(e)}
+    out["unchecked"] = [m["id"] for m in models if m not in picked]
+    out["upscale_model"] = upscale_model_id
+    out["upscale_ok"] = bool(up is not None and out["models"].get(upscale_model_id, {}).get("ok"))
+    if up is None:
+        out["why"] = "the Upscale model %r is not one of the local models" % upscale_model_id
+        out["kind"] = "config"
+    out["ok"] = bool(out["models"]) and all(v["ok"] for v in out["models"].values()) and up is not None
+    if out["models"] and all(v["why"] == QUEUE_DOWN for v in out["models"].values()):
+        out.update(kind="queue", why="the local model queue is not answering at this site", models={})
+        if up is None:
+            out["why"] += "; also, the Upscale model %r is not one of the local models" % upscale_model_id
+    return out
+
+
+def model_check(cfg=None, base=BASE, client=None, now=time.time, wait=False):
+    pass
+
+
+    cfg = cfg or load_config(base)
+    models = [m for m in (cfg.get("local_models") or []) if isinstance(m, dict) and m.get("id") and m.get("model")]
+    up_id = (cfg.get("upscale") or {}).get("model") or "alpha"
+    key = json.dumps([[m["id"], m["model"]] for m in models] + [up_id])
+    with _MODEL_CHECK_LOCK:
+        fresh = (_MODEL_CHECK["result"] is not None and _MODEL_CHECK["key"] == key
+                 and now() - _MODEL_CHECK["at"] < MODEL_CHECK_TTL_S)
+        if fresh:
+            return _MODEL_CHECK["result"]
+        if _MODEL_CHECK["running"] and not wait:
+            return _MODEL_CHECK["result"] if _MODEL_CHECK["key"] == key and _MODEL_CHECK["result"] else {"pending": True}
+        if not wait:
+            _MODEL_CHECK["running"] = True
+    try:
+        client = client or Ollama()
+    except BridgeError as e:
+        res = {"at": _iso(), "models": {}, "ok": False, "why": str(e), "upscale_model": up_id, "kind": "queue"}
+        if not any(m["id"] == up_id for m in models):
+            res["why"] += "; also, the Upscale model %r is not one of the local models" % up_id
+        with _MODEL_CHECK_LOCK:
+            _MODEL_CHECK.update(at=now(), result=res, key=key)
+            if not wait:
+                _MODEL_CHECK["running"] = False
+        return res
+
+    def job():
+        try:
+            res = _model_check_run(models, client, up_id)
+        except Exception as e:
+            res = {"at": _iso(), "models": {}, "ok": False, "why": type(e).__name__, "upscale_model": up_id}
+        with _MODEL_CHECK_LOCK:
+            _MODEL_CHECK.update(at=now(), result=res, key=key)
+            if not wait:
+                _MODEL_CHECK["running"] = False
+        return res
+    if wait:
+        return job()
+    threading.Thread(target=job, daemon=True).start()
+    with _MODEL_CHECK_LOCK:
+        return _MODEL_CHECK["result"] if _MODEL_CHECK["key"] == key and _MODEL_CHECK["result"] else {"pending": True}
 
 
 def _lock_busy(path):
@@ -633,7 +779,8 @@ def bridge_view(base=BASE, site="prod", admin=False):
          "ladder_names": LADDER, "ladder_bar": LADDER_BAR, "task_types": list(TASK_TYPES),
          "send_targets": [] if NEUTRAL else [{"id": t["id"], "label": t["label"]} for t in SEND_TARGETS],
          "neutral": NEUTRAL,
-         "shadow": shadow_view(base, site, cfg, admin), "upscale": upscale_summary(base)}
+         "shadow": shadow_view(base, site, cfg, admin), "upscale": upscale_summary(base),
+         "model_check": model_check(cfg, base)}
     if admin:
         v["eligibility"] = eligibility(base, cfg)
         v["shadow_by_site"] = {s: shadow_view(base, s, cfg, True) for s in SITES if s != "admin"}
@@ -699,13 +846,15 @@ def upscale(prompt, site, base=BASE, cfg=None, client=None):
         raise BridgeError("the upscale model is not a local model")
     client = client or Ollama()
     instr = upscale_instruction(cfg)
-    body = json.dumps({"model": m["model"], "prompt": instr + prompt, "stream": False, "think": False,
-                       "options": {"temperature": 0.2, "num_predict": 900}}).encode()
     if isinstance(client, Ollama):
-        req = urllib.request.Request(client.url + "/api/generate", data=body, headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=240) as r:
-            d = json.loads(r.read().decode("utf-8"))
-        text, evals = str(d.get("response") or "").strip(), int(d.get("eval_count") or 0)
+        try:
+            text, evals = client.chat(m["model"], instr + prompt, num_predict=900, temperature=0.2, timeout=240,
+                                      job="dashboard-upscale")
+        except (OSError, ValueError, http.client.HTTPException) as e:
+
+            raise BridgeError("%s: %s. Try again in a few minutes." % (m.get("label") or m["id"], _plain(e)))
+        if not text:
+            raise BridgeError("%s returned an empty answer" % (m.get("label") or m["id"]))
     else:
         text, evals = client.generate(m["model"], instr + prompt)
     uid = "u-%s-%s-%s" % (site, _now().strftime("%Y%m%d%H%M%S"), secrets.token_hex(3))
@@ -817,6 +966,8 @@ def onboarding_save(body, path=None):
 
 
 def self_test():
+
+    _MODEL_CHECK.update(at=time.time(), result={"at": "test", "via": "test", "models": {}, "ok": True})
     global NEUTRAL
     neutral_in, NEUTRAL = NEUTRAL, False
     try:
@@ -1065,6 +1216,119 @@ def _self_test():
     check("t42 owner edition: the instruction still addresses Claude, word for word as before",
           upscale_instruction(default_config()).startswith("Rewrite the request below as one complete, specific prompt that "
                                                            "the owner will paste into Claude, an AI assistant. Address Claude directly"))
+
+    import http.server
+    import threading
+    seen = []
+
+    class Q(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *x):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+            seen.append((self.path, body.get("model"), body.get("messages", [{}])[0].get("role")))
+            if body.get("model") == "weird:latest":
+                out, code = {"message": {"role": "assistant", "content": {"x": 1}}, "eval_count": {"n": 1}}, 200
+            elif body.get("model") == "down:latest":
+                out, code = {"error": "llm-queue: alpha is offline on this machine and its remote did not answer (timeout)"}, 503
+            else:
+                said = "OK." if "single word OK" in body["messages"][0]["content"] else "OK upscaled"
+                out, code = {"message": {"role": "assistant", "content": said}, "eval_count": 3}, 200
+            data = json.dumps(out).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Q)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    qc = Ollama("http://127.0.0.1:%d" % srv.server_port)
+    tmpq = tempfile.mkdtemp()
+    cfg_ok = dict(default_config(), local_models=[{"id": "alpha", "label": "Alpha", "model": "alpha:latest"}])
+    cfg_down = dict(default_config(), local_models=[{"id": "alpha", "label": "Alpha", "model": "down:latest"}])
+    out = upscale("plan my week", "dev", tmpq, cfg_ok, qc)
+    check("t44 upscale asks the queue's /api/chat (not Ollama /api/generate) and returns the text",
+          out["upscaled"] == "OK upscaled" and seen[-1] == ("/api/chat", "alpha:latest", "user"))
+    try:
+        upscale("plan my week", "dev", tmpq, cfg_down, qc)
+        msg = ""
+    except BridgeError as e:
+        msg = str(e)
+    check("t45 a queue refusal reaches the owner with its reason, not a bare HTTP error",
+          msg.startswith("Alpha: the machine that runs it did not answer") and "llm-queue" not in msg)
+    _MODEL_CHECK.update(at=0.0, result=None, key=None, running=False)
+    two = dict(default_config(), local_models=cfg_ok["local_models"] + [{"id": "beta", "label": "Beta", "model": "down:latest"}])
+    mc = model_check(two, tmpq, qc, wait=True)
+    check("t46 the model check names each local model and fails when one does not answer",
+          mc["models"]["alpha"]["ok"] and not mc["models"]["beta"]["ok"] and not mc["ok"]
+          and mc["models"]["beta"]["why"] == "the machine that runs it did not answer")
+    check("t46b the Upscale model's own result is reported", mc["upscale_model"] == "alpha" and mc["upscale_ok"])
+    odd = _model_check_run([{"id": "x", "model": "odd:latest"}], type("C", (), {"chat": lambda *a, **k: ("Sure, OK", 1)})(), "x")
+    empty = _model_check_run([{"id": "x", "model": "e:latest"}], type("C", (), {"chat": lambda *a, **k: ("", 1)})(), "x")
+    check("t46e any reply means the model answers (an odd reply is noted); an empty reply does not",
+          odd["upscale_ok"] and odd["models"]["x"]["note"] and not empty["upscale_ok"])
+    many = dict(default_config(), local_models=[{"id": "m%d" % i, "label": "M", "model": "ok%d:latest" % i} for i in range(12)]
+                + [{"id": "alpha", "label": "Alpha", "model": "down:latest"}])
+    mm = model_check(many, tmpq, qc, wait=True)
+    check("t46c every model is checked (13 here, none unchecked), and an Upscale model failure means Upscale fails",
+          len(mm["models"]) == 13 and not mm["unchecked"] and "alpha" in mm["models"] and not mm["upscale_ok"])
+    gone = dict(default_config(), local_models=[{"id": "beta", "label": "Beta", "model": "ok:latest"}])
+    mg = model_check(gone, tmpq, qc, wait=True)
+    check("t46d a missing Upscale model is reported, never 'still works'", not mg["upscale_ok"] and "not one of" in mg["why"])
+    mc = model_check(two, tmpq, qc, wait=True)
+    n = len(seen)
+    check("t47 the model check is cached for its configuration (no calls inside the TTL)",
+          model_check(two, tmpq, qc) is mc and len(seen) == n)
+    _MODEL_CHECK.update(at=0.0, result=None, key=None, running=False)
+    t0 = time.time()
+    first = model_check(two, tmpq, qc)
+    deadline = time.time() + 10
+    while _MODEL_CHECK["running"] and time.time() < deadline:
+        time.sleep(0.05)
+    check("t48 a page view never waits: the first view says pending and one background refresh fills the cache",
+          first == {"pending": True} and time.time() - t0 < 10 and (_MODEL_CHECK["result"] or {}).get("models"))
+    bad = []
+    for u in ("http://example.com:11436", "https://127.0.0.1:11436", "http://u:p@127.0.0.1:11436", "http://127.0.0.1:11436/x"):
+        try:
+            Ollama(u)
+            bad.append(u)
+        except BridgeError:
+            pass
+    for u in ("http://127.0.0.1:99999", "http://[::1", "http://127.0.0.1:abc"):
+        try:
+            Ollama(u)
+            bad.append(u)
+        except BridgeError:
+            pass
+    check("t49 the queue address must be http on this Mac (no other host, no credentials, no path, no bad URL)",
+          not bad and Ollama("http://host.docker.internal:11436").url == "http://host.docker.internal:11436")
+    cfg_weird = dict(default_config(), local_models=[{"id": "alpha", "label": "Alpha", "model": "weird:latest"}])
+    try:
+        upscale("plan my week", "dev", tmpq, cfg_weird, qc)
+        msg = ""
+    except BridgeError as e:
+        msg = str(e)
+    check("t50 an answer that is not text (or a bad token count) is a clear refusal, never a crash or a fake success",
+          msg.startswith("Alpha: its answer was not in the expected form"))
+    try:
+        upscale("plan my week", "dev", tmpq, cfg_ok, Ollama("http://127.0.0.1:1"))
+        msg = ""
+    except BridgeError as e:
+        msg = str(e)
+    check("t51 a refused connection is one plain sentence naming the model (no raw error text)",
+          msg == "Alpha: %s. Try again in a few minutes." % QUEUE_DOWN)
+    dns = _model_check_run(cfg_ok["local_models"], Ollama("http://host.docker.internal:1"), "alpha")
+    check("t51b an unreachable queue host (refused or not resolving) is reported once as the queue, not per model",
+          _plain(urllib.error.URLError(OSError(8, "nodename nor servname provided"))) == QUEUE_DOWN
+          and dns["kind"] == "queue" and not dns["models"])
+    dq = _model_check_run(cfg_ok["local_models"], Ollama("http://127.0.0.1:1"), "alpha")
+    check("t52 a queue that refuses connections is one 'queue not answering' line, not a list of models",
+          dq["kind"] == "queue" and "not answering" in dq["why"] and not dq["models"])
+    dq2 = _model_check_run(cfg_ok["local_models"], Ollama("http://127.0.0.1:1"), "missing")
+    check("t53 a down queue still names a missing Upscale model", dq2["kind"] == "queue" and "not one of" in dq2["why"])
+    srv.shutdown()
+    _MODEL_CHECK.update(at=time.time(), result={"at": "test", "via": "test", "models": {}, "ok": True})
     passed = sum(1 for _, ok in results if ok)
     print("ai_bridge self-test: %d of %d passed" % (passed, len(results)))
     return 0 if passed == len(results) else 1

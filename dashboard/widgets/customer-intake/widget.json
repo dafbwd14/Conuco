@@ -13,7 +13,7 @@
   "core_intake"
  ],
  "entry": "widget.js",
- "description": "Owner's onboarding tool. Fill it in together, or send the customer the answers file and import what comes back. Builds one instance config file and the system admin panels from it; deploy only on a passing discovery.",
+ "description": "the owner's onboarding tool. Fill it in together, or send the customer the answers file and import what comes back. Builds one instance config file and the system admin panels from it; deploy only on a passing discovery.",
  "pages": [
   "intake"
  ]

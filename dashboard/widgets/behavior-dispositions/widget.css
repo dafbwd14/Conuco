@@ -1,0 +1,8 @@
+
+.w-behavior-dispositions .ds-empty { color: var(--muted); padding: var(--gap); }
+.w-behavior-dispositions .ds-last { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-behavior-dispositions .ds-more { font-size: 12px; color: var(--muted); padding: 4px 2px; }
+.w-behavior-dispositions .ds-off { color: var(--muted); }
+.w-behavior-dispositions .w-foot { color: var(--muted); font-size: 12px; margin-top: 10px; }
+.w-behavior-dispositions .sm-r .dot, .w-behavior-dispositions .sm-chip .dot { width: 8px; height: 8px; }
+.w-behavior-dispositions .dot.blue { background: var(--blue); }

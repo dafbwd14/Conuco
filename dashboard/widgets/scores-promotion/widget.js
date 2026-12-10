@@ -6,7 +6,7 @@
 
 (function () {
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
-  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };   // opens the shared details panel
+  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };
   var F = function (o, k) { if (!o) return undefined; if (k in o) return o[k]; var l = k.toLowerCase(); for (var x in o) if (x.toLowerCase() === l) return o[x]; return undefined; };
   var list = function (d, key) { return Array.isArray(d) ? d : (d && Array.isArray(d[key]) ? d[key] : []); };
   var LADDER = ["Guatiao", "Naboria", "Nitaino", "Cacique", "Duho"];

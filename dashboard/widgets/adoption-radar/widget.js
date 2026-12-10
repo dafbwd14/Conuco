@@ -9,7 +9,7 @@
 
 (function () {
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
-  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };   // opens the shared details panel
+  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };
   var arr = function (x) { return Array.isArray(x) ? x : []; };
   var DAY = 864e5;
   var COL = { seed: "#5aa7ff", site: "#a98bff", pending: "#f7d774", verified: "#8fd16a", adopted: "#f0b44c", failed: "#7c8194" };
@@ -54,7 +54,7 @@
     var cx = cv.getContext("2d"), run = {}; el._arRun = run;
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var now = Date.now(), day = function (s) { var t = Date.parse(s || ""); return isNaN(t) ? null : Math.floor(t / DAY); };
-    var G = [];   // glyphs
+    var G = [];
     items.forEach(function (x) { var d = day(x.it.first_seen || x.it.last_seen); if (d == null) { return; } var st = stageOf(x), k0 = arr(x.it.sightings)[0] || {};
       G.push({ x: x, st: st, d: d, col: st === "seed" ? (k0.kind === "site" ? COL.site : COL.seed) : COL[st], fresh: (now - Date.parse(x.it.last_seen || x.it.first_seen)) / DAY <= 7, ph: Math.random() * 6.28 }); });
     adopted.forEach(function (a) { var d = day(a.at); if (d != null) { G.push({ a: a, st: "adopted", d: d, col: COL.adopted, fresh: (now - Date.parse(a.at)) / DAY <= 7, ph: Math.random() * 6.28 }); } });

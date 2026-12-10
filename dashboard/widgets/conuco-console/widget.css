@@ -23,7 +23,8 @@
 .w-conuco-console .cc-conv:hover, .w-conuco-console .cc-conv.on { background: var(--panel-2); border-color: var(--line); }
 .w-conuco-console .cc-x { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; }
 .w-conuco-console .cc-x:hover { color: var(--red); }
-.w-conuco-console .cc-main { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.w-conuco-console .cc-main { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); position: relative; isolation: isolate; overflow: hidden; }
+.w-conuco-console .cc-main::before { content: ""; position: absolute; inset: 0; background: var(--cc-wm, none) center / min(460px, 70%) no-repeat; opacity: var(--wm-opacity, .07); filter: saturate(var(--wm-saturate, .55)); pointer-events: none; z-index: -1; transition: background-image .2s; }
 .w-conuco-console .cc-msgs { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .w-conuco-console .cc-hello { margin: auto; text-align: center; }
 .w-conuco-console .cc-msg { max-width: 85%; }

@@ -268,17 +268,21 @@ def cookie_token(headers):
     return ""
 
 
-def set_cookie(token, max_age=SESSION_MAX_S):
-    return "%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d" % (COOKIE, token, max_age)
+def set_cookie(token, max_age=SESSION_MAX_S, secure=False):
+
+    return "%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d%s" % (COOKIE, token, max_age, "; Secure" if secure else "")
 
 
 class Gate:
     pass
 
 
-    def __init__(self, store, sessions, is_local, single=False):
+    def __init__(self, store, sessions, is_local, single=False, secure=False):
 
-        self.store, self.sessions, self.is_local, self.single = store, sessions, is_local, single
+        self.store, self.sessions, self.is_local, self.single, self.secure = store, sessions, is_local, single, secure
+
+    def _cookie(self, token, max_age=SESSION_MAX_S):
+        return set_cookie(token, max_age, self.secure)
 
     def _body(self, h):
         n = int(h.headers.get("Content-Length") or 0)
@@ -324,7 +328,7 @@ class Gate:
                 return True
             self.sessions.clear("n:" + name)
             t = self.sessions.start(name, role)
-            h.extra_headers = [("Set-Cookie", set_cookie(t))]
+            h.extra_headers = [("Set-Cookie", self._cookie(t))]
             h.send(200, {"ok": True, "name": name, "role": role})
             return True
         if path == "/api/auth/setup" and method == "POST":
@@ -345,7 +349,7 @@ class Gate:
                 return True
             name = str(body.get("name")).strip().lower()
             t = self.sessions.start(name, "owner")
-            h.extra_headers = [("Set-Cookie", set_cookie(t))]
+            h.extra_headers = [("Set-Cookie", self._cookie(t))]
             h.send(200, {"ok": True, "name": name, "role": "owner"})
             return True
         if path in OPEN_PATHS:
@@ -362,7 +366,7 @@ class Gate:
                 h.send(403, {"ok": False, "error": "forbidden"})
                 return True
             self.sessions.end(token)
-            h.extra_headers = [("Set-Cookie", set_cookie("x" * 20, 0))]
+            h.extra_headers = [("Set-Cookie", self._cookie("x" * 20, 0))]
             h.send(200, {"ok": True})
             return True
         if path == "/api/auth/password" and method == "POST":
@@ -372,7 +376,7 @@ class Gate:
                 h.send(403, {"ok": False, "error": "forbidden"})
                 return True
             self.sessions.end_user(sess["name"])
-            h.extra_headers = [("Set-Cookie", set_cookie("x" * 20, 0))]
+            h.extra_headers = [("Set-Cookie", self._cookie("x" * 20, 0))]
             h.send(200, {"ok": True})
             return True
         if path == "/api/auth/me" and method == "GET":
@@ -414,7 +418,7 @@ class Gate:
         self.sessions.clear(key)
         self.sessions.end_user(sess["name"])
         t = self.sessions.start(sess["name"], sess["role"])
-        h.extra_headers = [("Set-Cookie", set_cookie(t))]
+        h.extra_headers = [("Set-Cookie", self._cookie(t))]
         h.send(200, {"ok": True, "others_signed_out": True})
         return True
 
