@@ -10,6 +10,7 @@
 
 
 
+
 (function () {
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var arr = function (x) { return Array.isArray(x) ? x : []; };
@@ -20,7 +21,7 @@
     S.think = savedThink === "on" || savedThink === "off" ? savedThink : "auto";
     S.brain = window.localStorage.getItem("conuco.brain") !== "off";
   } catch (e) { S.think = "auto"; S.brain = true; }
-  function save(key, val) { try { window.localStorage.setItem(key, val); } catch (e) { /* storage off: the switch still works for this page */ } }
+  function save(key, val) { try { window.localStorage.setItem(key, val); } catch (e) {  } }
   function metaOf(m) {
     if (m.meta && typeof m.meta === "object") { return m.meta; }
     try { return JSON.parse(m.meta || "{}") || {}; } catch (e) { return {}; }
@@ -35,7 +36,7 @@
   }
   function label(m) { m = String(m || "alpha"); return m.charAt(0).toUpperCase() + m.slice(1); }
 
-  var C = null;   // the dashboard shell's console helpers (ctx.console, ctx.consoleStream); widgets make no network calls
+  var C = null;
   function hasRelay() { return !!(C && typeof C.console === "function" && typeof C.consoleStream === "function"); }
   function cget(path) { return C.console("GET", path); }
   function csend(method, path, body) { return C.console(method, path, body); }
@@ -104,7 +105,13 @@
     box.scrollTop = box.scrollHeight;
   }
   function modelText(el) {
-    var i = q(el, ".cc-input");
+    var i = q(el, ".cc-input"), main = q(el, ".cc-main");
+
+
+    if (main) {
+      if (/^[A-Za-z0-9._-]{1,60}$/.test(S.model || "")) { main.style.setProperty("--cc-wm", 'url("/api/console/logo/' + S.model + '")'); }
+      else { main.style.removeProperty("--cc-wm"); }
+    }
     if (i) { i.placeholder = "Talk to " + label(S.model) + ". Enter sends, Shift+Enter for a new line."; }
     if (!S.msgs.length) { drawMsgs(el); }
   }
@@ -164,7 +171,7 @@
       else if (ev.t === "error") { closed = true; reply.content += (reply.content ? "\n\n" : "") + ev.v; if (live) { live.textContent = reply.content; } }
       else if (ev.t === "done") { closed = true; ended = [ev.stats && ev.stats.tokens && ev.stats.tokens + " tokens", ev.stats && ev.stats.tps && ev.stats.tps + " tok/s", "thinking " + mode].filter(Boolean).join(", "); }
     }).then(function () {
-      if (!closed) {   // the stream ended without done or error: say so instead of passing a cut-off reply as complete
+      if (!closed) {
         reply.content += (reply.content ? "\n\n" : "") + "[Stopped before it finished. The reply above may be incomplete.]";
         if (live) { live.textContent = reply.content; }
         ended = "stopped early";
@@ -279,7 +286,7 @@
         if (el.nodeType === 1 && hasRelay()) { wire(el); }
         return;
       }
-      el.querySelector(".cc-strip").innerHTML = strip(c);           // refresh: strip plus the open list only
+      el.querySelector(".cc-strip").innerHTML = strip(c);
       if (!S.streaming && hasRelay()) {
         if (S.tab === "tasks") { loadTasks(el); } else if (S.tab === "activity") { loadActivity(el); } else { loadConvs(el); }
       }

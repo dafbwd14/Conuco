@@ -13,7 +13,7 @@
   "killswitch"
  ],
  "entry": "widget.js",
- "description": "One button stops everything this machine runs: runner actions (pushes, installs, commits, job starts) and every runner-managed launchd job. Jobs come back one at a time. Bots, email and cloud scheduled tasks are listed for the steps this switch cannot reach.",
+ "description": "One button stops everything the home server runs: runner actions (pushes, installs, commits, job starts) and every runner-managed launchd job. Jobs come back one at a time. Bots, email and cloud scheduled tasks are listed for the steps this switch cannot reach.",
  "pages": [
   "killswitch"
  ]

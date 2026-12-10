@@ -1,8 +1,12 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Conuco v1</title>
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-<link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/app.css"></head>
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0A0D18">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Conuco">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/app.css"><link rel="stylesheet" href="/static/design.css"></head>
 <body>
 <div id="loader" class="loader">
   <canvas id="sky"></canvas>
@@ -22,7 +26,7 @@
     <button data-group="home" class="on">Home</button><button data-group="workbench">Workbench</button><button data-group="health">Health</button>
     <button data-group="library">Library</button><button data-group="settings">Settings</button>
   </nav>
-  <label class="viewas" title="Preview what each role sees (one component set; per-user sign-in comes with the OIDC broker)">View as <select id="viewas"><option value="owner">Owner</option></select></label>
+  <label class="viewas" title="Preview what each role sees (one component set; per-user sign-in comes with the OIDC broker)"><span>View as</span> <select id="viewas"><option value="owner">Owner</option></select></label>
   <button id="treebtn" class="treebtn" title="Show the Conuco tree">Tree</button>
   <div id="clock" class="clock"></div>
 </header>

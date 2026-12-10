@@ -1,3 +1,27 @@
-:root{--bg:#0E101F;--panel:#151A2E;--panel-2:#1C2238;--line:#2B3350;--text:#EFE6CF;--muted:#9AA0B8;
---accent:#7FA65A;--accent-2:#D4A24C;--earth:#8A5A3B;--green:#7FA65A;--amber:#D4A24C;--red:#E0435E;--grey:#5E6580;--blue:#7FA3E0;--navy:#1F4FA8;--scarlet:#BA0C2F;
---radius:12px;--gap:14px;--font:"SF Pro Text",-apple-system,system-ui,sans-serif;--mono:"SF Mono",ui-monospace,monospace}
+
+
+
+
+
+:root{
+  --bg:#0A0D18;
+  --panel:#11162A;
+  --panel-2:#171D33;
+  --panel-3:#1E2640;
+  --line:#232B45;
+  --line-2:#323D5E;
+  --text:#E8EAF2;
+  --muted:#A4ACC2;
+  --faint:#7A84A0;
+  --accent:#4F8DF7;
+  --accent-2:#A4ACC2;
+  --brand:#D4A24C;
+  --cream:#EFE6CF;
+  --earth:#323D5E;
+  --green:#3DBE7A; --amber:#E7A93A; --red:#F0525B; --grey:#6B7592; --blue:#4F8DF7;
+  --navy:#1F4FA8; --scarlet:#BA0C2F;
+  --wm-opacity:.07; --wm-saturate:.55;
+  --radius:8px; --gap:16px;
+  --font:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,Roboto,sans-serif;
+  --mono:"SF Mono","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}

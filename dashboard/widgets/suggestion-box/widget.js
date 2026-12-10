@@ -4,7 +4,7 @@
 
 (function () {
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
-  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };   // opens the shared details panel
+  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };
   var arr = function (x) { return Array.isArray(x) ? x : []; };
 
   ConucoWidgets.register("suggestion-box", {

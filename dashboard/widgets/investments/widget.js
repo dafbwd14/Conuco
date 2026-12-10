@@ -10,12 +10,12 @@
 (function () {
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var arr = function (x) { return Array.isArray(x) ? x : []; };
-  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };   // opens the shared details panel
+  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };
   var money = function (v) { return v == null || isNaN(+v) ? "n/a" : (+v).toLocaleString("en-US", { style: "currency", currency: "USD" }); };
   var qtyf = function (v) { return v == null ? "" : (+v).toLocaleString("en-US", { maximumFractionDigits: 4 }); };
   var pctf = function (v, d) { return v == null || isNaN(+v) ? "n/a" : (+v).toFixed(d == null ? 1 : d) + "%"; };
   var chg = function (v) { return v == null || isNaN(+v) ? "n/a" : (+v > 0 ? "+" : "") + (+v).toFixed(2) + "%"; };
-  var UI = { view: "inv", open: {}, full: false };   // 1.14.2: opens as a summary card; click for all the data (Owner 13:00 ET)
+  var UI = { view: "inv", open: {}, full: false };
 
   function spark(points, w, h) {
     if (!points || points.length < 2) { return ""; }

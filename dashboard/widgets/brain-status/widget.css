@@ -16,3 +16,11 @@
 .w-brain-status .bs-top { display: flex; align-items: baseline; gap: 10px; }
 .w-brain-status .bs-big { font-size: 32px; font-weight: 700; color: var(--accent); }
 .w-brain-status .bs-n { text-align: right; font-family: var(--mono); }
+
+@media (max-width: 600px) {
+  .w-brain-status .w-table, .w-brain-status .w-table tbody { display: block; width: 100%; }
+  .w-brain-status .w-table tr { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: var(--ds-sp-2, 8px) 0; border-bottom: 1px solid var(--ds-divider, rgba(255,255,255,.06)); }
+  .w-brain-status .w-table td, .w-brain-status .w-table th { display: block; border: 0; padding: 0; min-width: 0; overflow-wrap: anywhere; }
+  .w-brain-status .w-table td:first-child { flex: 1 1 100%; color: var(--ds-text-1, var(--text)); }
+  .w-brain-status .w-table td:not(:first-child) { color: var(--ds-text-2, var(--muted)); font-size: var(--ds-fs-sm, 13px); }
+}

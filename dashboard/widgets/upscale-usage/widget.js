@@ -17,9 +17,11 @@
         return "<div class=\"w-box\"><div class=\"w-muted\">" + esc(t[0]) + "</div><div class=\"w-big\">" + esc(t[1]) + "</div></div>";
       }).join("") + "</div>";
       var r = arr(u.recent);
-      h += r.length ? "<table class=\"w-table\" style=\"margin-top:8px\"><tr><th>When</th><th>Site</th><th>Model</th><th>Raw</th><th>Upscaled</th><th>Model count</th><th>Sent</th></tr>" + r.slice(0, 10).map(function (x) {
-        return "<tr><td>" + esc(String(x.at || "").replace("T", " ").slice(5, 16)) + "</td><td>" + esc(x.site) + "</td><td>" + esc(x.model) + "</td><td>" + num(x.raw_tokens) + "</td><td>" + num(x.upscaled_tokens) + "</td><td>" + (x.model_tokens ? num(x.model_tokens) : "-") + "</td><td>" + (x.sent ? esc(x.sent) + (x.edited ? ", edited" : "") : "<span class=\"w-muted\">not sent</span>") + "</td></tr>";
-      }).join("") + "</table>" : "<div class=\"w-muted\" style=\"margin-top:6px\">No prompt has been upscaled yet. Use the box on the Handoffs page.</div>";
+
+      var rows = r.slice(0, 40).map(function (x) { return [String(x.at || "").replace("T", " ").slice(5, 16), x.site, x.model, num(x.raw_tokens), num(x.upscaled_tokens), x.model_tokens ? num(x.model_tokens) : "-", x.sent ? x.sent + (x.edited ? ", edited" : "") : "not sent"]; });
+      h += r.length ? "<div class=\"w-muted\" style=\"margin-top:8px;cursor:pointer\" tabindex=\"0\" data-dt=\"" + esc(JSON.stringify({ kind: "Upscaling", title: "Recent upscaled prompts", table: { head: ["When", "Site", "Model", "Raw", "Upscaled", "Model count", "Sent"], rows: rows }, note: "The prompt text is never logged." })) +
+        "\">Latest " + esc(String(r[0].at || "").replace("T", " ").slice(5, 16)) + " on " + esc(r[0].site || "") + ". <u>See the " + rows.length + " most recent</u></div>"
+        : "<div class=\"w-muted\" style=\"margin-top:6px\">No prompt has been upscaled yet. Use the box on the Handoffs page.</div>";
       h += "<div class=\"w-note\">Counts are an estimate: " + esc(u.measure || "4 characters a token") + ". The prompt text is never logged.</div>";
       el.innerHTML = h;
     }

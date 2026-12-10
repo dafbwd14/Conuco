@@ -17,23 +17,43 @@
 
 
 
+
+
+
+
+
 (function () {
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var arr = function (x) { return Array.isArray(x) ? x : []; };
-  var editing = function (el) {   // do not redraw over what someone is typing
+  var editing = function (el) {
     var ae = typeof document !== "undefined" ? document.activeElement : null;
     return !!(ae && el.innerHTML && el.contains && el.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
   };
-  var CRED = /(ghp_|github_pat_|sk-[A-Za-z0-9]{20}|ntn_[A-Za-z0-9]{20}|tskey-|-----BEGIN)/;   // same list as ai_bridge.py
-  var LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/;   // unpaired surrogate: encodeURIComponent throws
-  var MAX = 12000;                // ai_bridge SEND_MAX_CHARS: under the deep link's ~14,000 character cut
-  var COPY_MAX = 200000;          // ai_bridge LOG_MAX_CHARS: the longest copy the log takes
+  var CRED = /(ghp_|github_pat_|sk-[A-Za-z0-9]{20}|ntn_[A-Za-z0-9]{20}|tskey-|-----BEGIN)/;
+  var LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+  var MAX = 12000;
+  var COPY_MAX = 200000;
   var UI = { prompt: "", out: null, text: "", busy: false, msg: "", send: "" };
 
-  function peer(t) { return (t && t.short) || "your AI app"; }   // 1.40.0: no AI app is assumed for an adopter
-  function target(d) {     // the current setting wins; "no app" (null) is a setting too (ChatGPT round 7)
-    if (d && Object.prototype.hasOwnProperty.call(d, "send")) { return d.send || null; }
-    return (UI.out && UI.out.send) || null;
+  function onPhone() { return typeof navigator !== "undefined" && /iPhone|iPad|iPod|Android/.test(String(navigator.userAgent || "")); }
+  function remote() { return typeof location !== "undefined" && location.protocol === "https:"; }
+  var WEB = { id: "claude-web", short: "Claude", label: "claude.ai (the Claude app opens it if installed)", base: "https://claude.ai/new?q=", app: false };
+  function plain(r) {
+    var e = String((r && r.error) || "");
+    if (/^(forbidden|origin|host|not found)$/.test(e) || /read-only|local only|taken only on this machine/.test(e)) {
+      return "this view does not take changes. Use the dashboard on the home server.";
+    }
+
+    if (!/^[A-Z][^<>{}\[\]\\\/|=_`]{3,160}[.!]$/.test(e) || /Error\b|Expecting|Traceback|errno/.test(e)) {
+      return "the local model could not finish it. Try again in a few minutes.";
+    }
+    return e;
+  }
+  function peer(t) { return (t && t.short) || "your AI app"; }
+  function target(d) {
+    var t = (d && Object.prototype.hasOwnProperty.call(d, "send")) ? d.send || null : (UI.out && UI.out.send) || null;
+    if (t && t.app && onPhone()) { return Object.assign({}, WEB, { max_chars: t.max_chars }); }
+    return t;
   }
   function why(t, text) {
     if (!String(text || "").trim()) { return "Nothing to send"; }
@@ -59,21 +79,21 @@
       if (typeof navigator !== "undefined" && navigator.clipboard && window.isSecureContext) {
         return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return fallbackCopy(text); });
       }
-    } catch (e) { /* fall through */ }
+    } catch (e) {  }
     return Promise.resolve(fallbackCopy(text));
   }
-  function snap(t, via, text) {       // the log record, taken at click time (counts only, never the text)
+  function snap(t, via, text) {
     if (!UI.out || !UI.out.id || !t) { return null; }
     return { id: UI.out.id, target: t.id, via: via, edited: text !== UI.out.upscaled, chars: Math.max(1, text.length) };
   }
-  function logSend(ctx, rec) {        // a failed log never blocks the send
+  function logSend(ctx, rec) {
     if (rec) { ctx.submit("bridge-upscale-sent", rec).then(function () {}, function () {}); }
   }
   function setMsg(el, text, isErr) {
     var m = el.querySelector("[data-act=sendmsg]");
     if (m) { m.textContent = text; m.className = isErr ? "w-err" : "w-msg"; }
   }
-  function refreshSend(el, d) {      // after an edit: new link, or no link and the reason, without a redraw
+  function refreshSend(el, d) {
     var t = target(d), a = el.querySelector("[data-act=send]"), w = why(t, UI.text), h = href(t, UI.text);
     if (a && a.setAttribute) {
       if (h) { a.setAttribute("href", h); a.removeAttribute("aria-disabled"); a.className = "w-btn w-primary"; }
@@ -85,15 +105,33 @@
   }
 
   var W = {
-    render: function (el, data, ctx, force) {   // force: a result the person asked for replaces the editor and link together
+    render: function (el, data, ctx, force) {
       var d = data.handoffs;
-      if (!d) { el.innerHTML = "<div class=\"w-muted\">Handoffs run on prod (and on dev and pre-prod for testing). The admin site governs them on its AI Bridge page.</div>"; return; }
+      if (!d) {
+        el.innerHTML = "<div class=\"w-muted\">" + (remote()
+          ? "The Upscaler is not available on this view. It works on the home server and in the phone app; this home-network view is read-only."
+          : "Handoffs run on prod (and on dev and pre-prod for testing). The admin site governs them on its AI Bridge page.") + "</div>";
+        return;
+      }
       if (!force && editing(el)) { return; }
       var sh = d.shadow || {}, cur = arr(sh.periods)[0], models = arr(sh.models);
-      if (ctx && ctx.compact) {   // 1.36.0 Workbench summary: counts only; the box and the history stay on the Upscaler tab
+
+      var mc = d.model_check || {}, down = Object.keys(mc.models || {}).filter(function (k) { return !(mc.models[k] || {}).ok; });
+      var upDown = !mc.upscale_ok, warn = "", cfgBad = mc.kind === "config", queueBad = mc.kind === "queue";
+      if (cfgBad) {
+        warn += '<div class="w-msg">Upscale settings: ' + esc(mc.why) + '. Pick a local model for Upscale on the admin site.</div>';
+      }
+      if (queueBad) {
+        warn += '<div class="w-msg">' + esc(String(mc.why || "").charAt(0).toUpperCase() + String(mc.why || "").slice(1)) + '. Upscale and blind copies fail until it answers.</div>';
+      } else if (down.length) {
+        warn += '<div class="w-msg">Not answering through the local model queue: ' +
+          down.map(function (k) { return esc(k) + " (" + esc((mc.models[k] || {}).why || "no answer") + ")"; }).join(", ") +
+          (upDown && !cfgBad ? ". Upscale fails until it answers." : ". Blind copies from that model fail.") + "</div>";
+      }
+      if (ctx && ctx.compact) {
         var up = d.upscale || {}, sealed = models.reduce(function (n, m) { return n + (cur ? (cur.sealed || {})[m] || 0 : 0); }, 0);
         var t1 = function (n, l, c) { return '<a class="sm-t ' + (n ? c : "zero") + '" href="#handoffs"><span class="n">' + esc(n) + '</span><span class="l">' + esc(l) + "</span></a>"; };
-        el.innerHTML = '<div class="sm-tiles">' + t1(cur ? cur.tasks : 0, "handoffs this period", "blue") + t1(sealed, "blind copies sealed", "blue") +
+        el.innerHTML = warn + '<div class="sm-tiles">' + t1(cur ? cur.tasks : 0, "handoffs this period", "blue") + t1(sealed, "blind copies sealed", "blue") +
           t1(up.prompts || 0, "prompts upscaled", "green") + t1(up.sent || 0, "sent to an AI app", "green") + "</div>" +
           '<div class="w-note">' + (d.counts ? "Prod: these scores count." : "Test site: scores never count.") + ' <a href="#handoffs">Open the Upscaler</a> to upscale a prompt.</div>';
         return;
@@ -114,7 +152,7 @@
           (arr(t.sealed).length ? esc(arr(t.sealed).join(", ")) : "<span class=\"w-muted\">waiting for the next shadow run</span>") + "</td></tr>";
       }).join("") + "</table>" : "<div class=\"w-muted\">No handoffs recorded on this site yet.</div>");
       var t = target(d);
-      h += "<div class=\"w-sub\">Upscale a prompt, then send it to " + esc(peer(t)) + "</div><textarea data-act=\"prompt\" placeholder=\"A short request; the local model writes it out in full\">" + esc(UI.prompt) + "</textarea>" +
+      h += warn + "<div class=\"w-sub\">Upscale a prompt, then send it to " + esc(peer(t)) + "</div><textarea data-act=\"prompt\" placeholder=\"A short request; the local model writes it out in full\">" + esc(UI.prompt) + "</textarea>" +
         "<div class=\"w-row\"><button class=\"w-btn\" data-act=\"upscale\"" + (UI.busy ? " disabled" : "") + ">Upscale</button>" + (UI.msg ? "<span class=\"w-msg\">" + esc(UI.msg) + "</span>" : "") + "</div>";
       if (UI.out) {
         var w = why(t, UI.text), lk = href(t, UI.text), bad = w && w !== "Nothing to send";
@@ -137,19 +175,19 @@
         var act = tg && tg.getAttribute && tg.getAttribute("data-act");
         if (act === "send") {
           var ed = el.querySelector("[data-act=out]");
-          if (ed && typeof ed.value === "string") { UI.text = ed.value; }   // the link is always the text on screen
+          if (ed && typeof ed.value === "string") { UI.text = ed.value; }
           var st = target(d), w2 = why(st, UI.text), h2 = href(st, UI.text);
           if (w2 || !st || !h2) { ev.preventDefault(); setMsg(el, w2 || "No send target on this site", true); return; }
-          if (tg.setAttribute) { tg.setAttribute("href", h2); }   // read when the browser follows the link, after this handler
+          if (tg.setAttribute) { tg.setAttribute("href", h2); }
           var sText = UI.text;
           logSend(ctx, snap(st, "link", sText));
           UI.send = "Asked to open " + st.label + " with the prompt filled. Nothing is sent until you press Enter there. If " + peer(st) + " did not open, use Copy and paste it.";
           setMsg(el, UI.send, false);
-          copy(sText).then(function (ok) {         // started inside the click, so the browser allows it
+          copy(sText).then(function (ok) {
             UI.send += ok ? " The text is on the clipboard too." : " Copying to the clipboard did not work here.";
             setMsg(el, UI.send, false);
           });
-          return;                  // the link itself asks the system to open the app
+          return;
         }
         if (act === "copy") {
           var ce = el.querySelector("[data-act=out]");
@@ -174,9 +212,9 @@
           if (r && r.ok) {
             UI.out = r; UI.text = String(r.upscaled || ""); UI.send = "";
             UI.msg = r.credential_in_output ? "The model's text looks like it carries a credential. Check it before sending." : "";
-          } else { UI.msg = "Not upscaled: " + ((r && r.error) || "failed"); }
+          } else { UI.msg = "Not upscaled: " + plain(r); }
           W.render(el, data, ctx, true);
-        }, function (e) { UI.busy = false; UI.msg = "Not upscaled: " + e; W.render(el, data, ctx, true); });
+        }, function () { UI.busy = false; UI.msg = "Not upscaled: the dashboard did not answer. Check the connection and try again."; W.render(el, data, ctx, true); });
       };
     }
   };

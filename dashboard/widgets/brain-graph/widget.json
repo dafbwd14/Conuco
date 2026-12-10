@@ -1,16 +1,16 @@
 {
  "id": "brain-graph",
  "title": "Research roots",
- "version": "1.5.0",
+ "version": "2.0.0",
  "page": "brain",
  "tag": "internal",
  "size": {
   "w": 12,
   "h": 8
  },
- "refresh_s": 3600,
+ "refresh_s": 1800,
  "data": [
-  "brain_rd"
+  "research_roots"
  ],
  "entry": "widget.js"
 }

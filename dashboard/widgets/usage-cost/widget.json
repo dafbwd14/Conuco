@@ -1,17 +1,18 @@
 {
  "id": "usage-cost",
  "title": "Usage and cost",
- "version": "1.2.0",
+ "version": "2.0.0",
  "page": "status",
  "tag": "external",
  "size": {
   "w": 12,
-  "h": 5
+  "h": 8
  },
  "refresh_s": 300,
  "data": [
   "usage",
-  "ollama"
+  "ollama",
+  "incidents"
  ],
  "entry": "widget.js",
  "pages": [

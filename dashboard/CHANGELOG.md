@@ -1,7 +1,18 @@
 # Conuco Dashboard (tester package) changelog
 
 ## SUMMARY
-Version 1.40.3, dated 2026-11-21, is the current version. Version 1.39.1, dated 2026-11-20, was the first tester package.
+Version 1.46.3, dated 2026-12-09, is the current version. Version 1.39.1, dated 2026-11-20, was the first tester package.
+
+## 1.46.3 (2026-12-09)
+- A new look: calm navy, one type scale, the same cards everywhere, and colour used only for status. Healthy tiles stay quiet; blue is the one colour you can click.
+- The new tree logo and the tree-of-light loading screen.
+- Home leads with counts: what waits on you and what is broken first, at most 3 rows each, with "View all" one click away.
+- No raw errors: a missing source shows a plain note; the technical detail stays behind a click.
+- Library: today's digest and Research roots come from live data; its tables fit a phone.
+- Runs and usage, redone: a per-model breakdown, one chart palette, and live local models.
+- 3D Brain canopy: "Enter the canopy" (desktop) lets you fly through the knowledge tree.
+- Faster pages: holdings, suggestions and the card list answer at once while fresh data builds.
+- Phone layout checked at 360 to 430 px. Optional phone app access over your own Headscale network (mobile/ENROL.md).
 
 ## 1.40.3 (2026-11-21)
 - The Library tree and knowledge panels no longer hang: each is built once in the background and shared. Right after a start they may say "not available" for a moment; they fill in on a later refresh once the library index is ready.

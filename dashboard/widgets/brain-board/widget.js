@@ -11,22 +11,29 @@
   var arr = function (x) { return Array.isArray(x) ? x : []; };
   var FIXED = { Claude: "#E8833A", ChatGPT: "#E9EDF2", Gemini: "#6EA8FF", Perplexity: "#2FBFA7", Cursor: "#B48CFF",
     script: "#9AA3B5", Owner: "#F7D774", Alpha: "#7CC46B", Beta: "#4FBF6A", unknown: "#6B7280" };
-  var GROK = ["#FF6B6B", "#FFB347", "#4FD16B", "#5CD6FF", "#C6F26B", "#FF8C42", "#B39DFF", "#3DDC97", "#FFD166", "#7FE08A"];   // 1.19.1: no pink, Owner 14:40 ET "Change the pink hue to green"
+  var GROK = ["#FF6B6B", "#FFB347", "#4FD16B", "#5CD6FF", "#C6F26B", "#FF8C42", "#B39DFF", "#3DDC97", "#FFD166", "#7FE08A"];
   var CLS = ["#f0b44c", "#5fe0b8", "#5aa7ff", "#a98bff", "#ff7a5c", "#e86fb0", "#9ad04f", "#4fd1e8", "#f7d774", "#c0a2ff"];
   var MAX_AGE = 900, WIN = 86400;
   function hash(s) { var h = 0; s = String(s); for (var i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) | 0; } return Math.abs(h); }
   function colour(actor, family) {
     if (FIXED[actor]) { return FIXED[actor]; }
     if (family === "Grok") { return GROK[hash(actor) % GROK.length]; }
-    return FIXED.unknown;   // any actor outside the palette draws in the unknown grey (QC fix 3)
+    return FIXED.unknown;
   }
-  function age(ts) { if (!ts) { return null; } var t = new Date(ts).getTime(); return isNaN(t) ? null : (Date.now() - t) / 1000; }   // 1.0.2: no time means no age (was 1970)
+  function age(ts) { if (!ts) { return null; } var t = new Date(ts).getTime(); return isNaN(t) ? null : (Date.now() - t) / 1000; }
+  function fileAge(ts) { var a = age(ts); return a != null && a < -300 ? null : a; }
   function ageText(s) { if (s == null) { return "no time"; } if (s < 3600) { return Math.round(s / 60) + " m"; } if (s < 172800) { return Math.round(s / 360) / 10 + " h"; } return Math.round(s / 86400) + " d"; }
-  var ST = {};   // per mount: {sig, actor, raf, ...}
+  var ST = {};
+
+  function num(v) {
+    var n = typeof v === "number" ? v : (typeof v === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN);
+    return isFinite(n) ? n.toLocaleString("en-US") : String(v);
+  }
+
 
 
   function ring(layers, ctx) {
-    var n = layers.length || 1, R = 120, r0 = 70, cx = 170, cy = 170, out = [];
+    var n = layers.length || 1, R = 120, r0 = 70, cx = 170, cy = 170, out = [], labels = [];
     layers.forEach(function (L, i) {
       var a0 = -Math.PI / 2 + i * 2 * Math.PI / n + .03, a1 = a0 + 2 * Math.PI / n - .06;
       var a = age(L.at), st = L.state !== "ok" || a == null ? "nodata" : a < 86400 ? "green" : a < 7 * 86400 ? "amber" : "red";
@@ -34,7 +41,8 @@
       function p(rr, aa) { return (cx + rr * Math.cos(aa)).toFixed(1) + " " + (cy + rr * Math.sin(aa)).toFixed(1); }
       var large = a1 - a0 > Math.PI ? 1 : 0;
       var d = "M" + p(R, a0) + " A" + R + " " + R + " 0 " + large + " 1 " + p(R, a1) + " L" + p(r0, a1) + " A" + r0 + " " + r0 + " 0 " + large + " 0 " + p(r0, a0) + " Z";
-      var mid = (a0 + a1) / 2, lx = cx + (R + 26) * Math.cos(mid), ly = cy + (R + 26) * Math.sin(mid);
+      var mid = (a0 + a1) / 2, cm = Math.cos(mid), side = Math.abs(cm) > 0.45;
+      var lx = cx + (R + (side ? 14 : 26)) * cm, ly = cy + (R + 26) * Math.sin(mid), anc = !side ? "middle" : cm < 0 ? "end" : "start";
       var spec = { kind: "Brain layer", id: L.id, title: L.name, state: st === "nodata" ? "" : st,
         stats: [[L.size == null ? "No data" : L.size, L.unit || ""], [ageText(a), "since last touched"]],
         facts: [["Last touched", L.at], ["State", st === "nodata" ? "No data" : st]], text: [["Note", L.note]],
@@ -43,12 +51,12 @@
       var fresh = st === "nodata" ? 0 : Math.max(0.04, 1 - a / (7 * 86400)), fa1 = a0 + (a1 - a0) * fresh, RO = R + 7;
       if (fresh > 0) { out.push('<path class="fr" d="M' + p(RO, a0) + " A" + RO + " " + RO + " 0 " + (fa1 - a0 > Math.PI ? 1 : 0) + " 1 " + p(RO, fa1) + '" stroke="' + col + '" fill="none" stroke-width="3" stroke-linecap="round"/>'); }
       out.push('<path class="seg seg-' + st + '" d="' + d + '" fill="' + col + '" style="color:' + col + '" fill-opacity="' + (st === "nodata" ? ".25" : ".62") + '" stroke="var(--panel)" stroke-width="2"' + (st === "nodata" ? ' stroke-dasharray="4 3"' : "") + ' data-dt="' + esc(JSON.stringify(spec)) + '"><title>' + esc(L.name) + "</title></path>");
-      out.push('<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="middle">' + esc(L.name) + '</text><text class="sub" x="' + lx.toFixed(1) + '" y="' + (ly + 13).toFixed(1) + '" text-anchor="middle">' +
-        esc(L.size == null ? "No data" : L.size + " " + (L.unit || "")) + " · " + esc(ageText(a)) + "</text>");
+      labels.push('<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anc + '">' + esc(L.name) + '</text><text class="sub" x="' + lx.toFixed(1) + '" y="' + (ly + 13).toFixed(1) + '" text-anchor="' + anc + '">' +
+        esc(L.size == null ? "No data" : num(L.size) + " " + (L.unit || "")) + " · " + esc(ageText(a)) + "</text>");
     });
     out.unshift('<circle cx="170" cy="170" r="66" class="core"/>');
     out.push('<text x="170" y="166" text-anchor="middle" style="font-weight:700;font-size:14px">Brain</text><text class="sub" x="170" y="183" text-anchor="middle">layers</text>');
-    return '<svg class="bb-ring" viewBox="-40 -10 420 360" role="img" aria-label="Brain layer ring">' + out.join("") + "</svg>";
+    return '<svg class="bb-ring" viewBox="-110 -10 560 360" role="img" aria-label="Brain layer ring">' + out.join("") + labels.join("") + "</svg>";
   }
 
 
@@ -63,7 +71,8 @@
       h.push(panel("Guardrail checks, 24 h", esc(g.checked), esc(g.allowed) + " allowed, " + esc(g.blocked) + " blocked, " + esc(g.failed) + " failed",
         { kind: "Guardrail", title: "Runner checks, last 24 hours", stats: [[g.checked, "checked"], [g.allowed, "allowed"], [g.blocked, "blocked"], [g.failed, "failed"]],
           facts: [["Last block", g.last_block ? g.last_block.at + " " + g.last_block.action : "none"], ["Reason", g.last_block && g.last_block.reason], ["Source", g.source]] },
-        g.blocked ? '<span class="bb-stamp">BLOCKED</span>' : ""));
+        (g.blocked ? '<span class="bb-stamp">BLOCKED</span>' : "") +
+        '<div class="bb-s bb-last">Last block: ' + (g.last_block ? esc(String(g.last_block.at || "").replace("T", " ").slice(0, 16) + " " + (g.last_block.action || "")) + (g.last_block.reason ? " \u2014 " + esc(String(g.last_block.reason).slice(0, 90)) : "") : "none in 24 h") + "</div>"));
     }
     var l = b.lessons || {};
     if (l.added == null) { h.push(panel("Lessons, 7 days", "&ndash;", '<span class="bb-nd">No data</span>', { kind: "Lessons", title: "Lessons", note: l.note || "No data" })); }
@@ -77,14 +86,24 @@
     rows.forEach(function (r) { W += r.wins; M += r.mistakes; });
     h.push(panel("Wins and mistakes, 7 days", esc(W) + " / " + esc(M), rows.length ? "wins / mistakes across " + rows.length + " bots" : '<span class="bb-nd">No verified cards</span>',
       { kind: "Critic tally", title: "Wins and mistakes per bot, 7 days", table: { head: ["Bot", "Wins", "Mistakes", "Cards"], rows: rows.map(function (r) { return [r.bot, r.wins, r.mistakes, r.cards.join(" ")]; }) },
-        facts: [["Source", c.source], ["Board export", c.at]] }));
-    function lines(key, q, empty) {
-      var t = b[key] || {}, ls = arr(t.lines);
-      if (!t.lines) { h.push(panel(q, "&ndash;", '<span class="bb-nd">No data: ' + esc(empty) + "</span>", { kind: q, title: q, note: empty })); return; }
-      h.push(panel(q, esc(ls.length), esc(ls.slice(0, 2).join(" · ")).slice(0, 160), { kind: q, title: q, lists: [["Lines", ls]], facts: [["Index published", t.at]] }));
+        facts: [["Source", c.source], ["Board export", c.at]] },
+      rows.length ? '<div class="bb-s bb-last">' + rows.slice().sort(function (x, y) { return (y.wins + y.mistakes) - (x.wins + x.mistakes); }).slice(0, 3).map(function (r) { return esc(r.bot) + " " + esc(r.wins) + "/" + esc(r.mistakes); }).join(" \u00b7 ") + (rows.length > 3 ? " \u00b7 more on click" : "") + "</div>" : ""));
+    function clip(s, n) {
+      s = String(s); if (s.length <= n) return s;
+      var c = s.slice(0, n), sp = c.lastIndexOf(" ");
+      return (sp > n * 0.6 ? c.slice(0, sp) : c).replace(/[\s,;(]+$/, "") + "\u2026";
     }
-    lines("today", "Today", "today.md is not written yet");
-    lines("gaps", "Gaps the Brain cannot answer", "gaps.md is not written yet");
+    function lines(key, q, empty, maxAge, nPrev) {
+      var t = b[key] || {}, ls = Array.isArray(t.lines) ? t.lines.filter(function (x) { return typeof x === "string" && x.trim(); }) : null;
+      if (!ls || !ls.length) { h.push(panel(q, "&ndash;", '<span class="bb-nd">No data: ' + esc(ls ? "the file has no lines" : empty) + "</span>", { kind: q, title: q, note: empty })); return; }
+      var a = fileAge(t.at), facts = [["File written", t.at || "unknown"], ["Index published", t.index_at]];
+      var prev = esc(clip(ls.slice(0, nPrev).join(" \u00b7 "), 150));
+      if (a == null) { prev = '<span class="bb-nd">Freshness unknown: </span>' + prev; }
+      else if (a > maxAge) { prev = '<span class="bb-nd">Stale, written ' + esc(ageText(a)) + " ago: </span>" + prev; }
+      h.push(panel(q, esc(ls.length), prev, { kind: q, title: q, lists: [["Lines", ls]], facts: facts }));
+    }
+    lines("today", "Today", "today.md is not written yet", 129600, 1);
+    lines("gaps", "Gaps the Brain cannot answer", "gaps.md is not written yet", 691200, 2);
     return '<div class="bb-panels">' + h.join("") + "</div>";
   }
 
@@ -179,7 +198,7 @@
       if (byNote[e.note] != null) { return byNote[e.note]; }
       var hit = -1;
       String(e.note || "").toLowerCase().split(/[\/-]/).some(function (p) { if (p.length > 2 && byName[p] != null) { hit = byName[p]; return true; } return false; });
-      return hit;   // -1: the note has no knowledge area, it lights the Brain library glow
+      return hit;
     };
   }
   function graphHtml(act) {
@@ -214,7 +233,7 @@
       M.nodes.forEach(function (n) { lg.fillStyle = rgba(n.c, 0.88 * M.bright); lg.beginPath(); lg.arc(n.x, n.y, n.r, 0, 6.2832); lg.fill(); });
       return c;
     }
-    function lit(es) {   // which particle each event lights: fixed per event key, so a refresh does not reshuffle
+    function lit(es) {
       var out = [];
       es.forEach(function (e) {
         var ci = S.areaOf(e), ag = age(e.at), fade = 1 - ag / WIN;
@@ -262,7 +281,7 @@
         g.fillStyle = halo; g.beginPath(); g.arc(p.x, p.y, rr * 3, 0, 6.2832); g.fill();
         g.fillStyle = rgba(c, a); g.beginPath(); g.arc(p.x, p.y, rr, 0, 6.2832); g.fill();
       });
-      if (heat[-1]) {   // Brain library glow where the trunk meets the crown
+      if (heat[-1]) {
         var gx = M.tx, gy = M.ty - M.rh * 0.1, gr = 26, gg = g.createRadialGradient(gx, gy, 0, gx, gy, gr);
         gg.addColorStop(0, rgba(CREAM, (live ? 0.25 : 0.1) + 0.3 * heat[-1])); gg.addColorStop(1, rgba(CREAM, 0));
         g.fillStyle = gg; g.beginPath(); g.arc(gx, gy, gr, 0, 6.2832); g.fill();
@@ -342,7 +361,7 @@
         s.onerror = function () { rej(new Error(f + " not served")); }; document.head.appendChild(s); }); });
     }, Promise.resolve()).then(function () {
       if (!window.cytoscape || !window.cytoscapeFcose) { throw new Error("Cytoscape did not load"); }
-      try { window.cytoscape.use(window.cytoscapeFcose); } catch (e) { /* already registered */ }
+      try { window.cytoscape.use(window.cytoscapeFcose); } catch (e) {  }
       return window.cytoscape;
     }).catch(function (e) { cyP = null; throw e; });
     return cyP;
@@ -361,7 +380,7 @@
     return treeP;
   }
   function treeNote(act) {
-    return '<div class="bb-note">The Brain is the canopy of the Conuco tree: one light per filed note, source, inbox item and cited board card; one colour and one region per main section (class), one cluster per division; the canopy is full size and fills in as the Brain grows. ' +
+    return '<div class="bb-note">The Brain is the canopy of the Conuco tree: one light per filed note, source, inbox item and cited board card; each main section (class) has its own part of the crown, red, green or blue, with one cluster per division; about a third of the lights are gold. The brightest lights are the items with the most links in their section. ' +
       'Roots are what feeds the Brain: DataDrive (the board), BrainDrive (merges), Sources, Alpha and Beta. A write climbs root, trunk, branch, leaf in the colour of the AI that made it and the leaf flares; a read comes back down. Lights touched in the last 24 hours glow in that AI\'s colour. Sources: ' +
       esc(arr(act && act.sources).join("; ") || "access log") + ". Not recorded yet: " + esc((act && act.not_recorded) || "") + ".</div>";
   }
@@ -373,10 +392,10 @@
       esc(arr(act && act.sources).join("; ") || "access log") + ". Not recorded yet: " + esc((act && act.not_recorded) || "") + ".</div>";
   }
   function startCy(el, S, ctx, cytoscape, opts) {
-    opts = opts || {}; var canopy = opts.canopy !== false;   // 1.5.0: canopy (Home, Brain board) or nucleus (Brain catalog, no tree)
+    opts = opts || {}; var canopy = opts.canopy !== false;
     var box = el.querySelector(".bb-cy"), tip = el.querySelector(".bb-tip"), banner = el.querySelector(".bb-banner"), legend = el.querySelector(".bb-legend");
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (S.cy) { try { S.cy.destroy(); } catch (e) { /* gone */ } S.cy = null; }
+    if (S.cy) { try { S.cy.destroy(); } catch (e) {  } S.cy = null; }
     var BG = S.bg || {}, ns = arr(BG.nodes), es = arr(BG.edges), clsIdx = {};
     arr(BG.classes).forEach(function (c, i) { clsIdx[c.id] = i; });
     function ccol(cls) { return cls === "card" ? "#d4a24c" : clsIdx[cls] != null ? CLSCOL[clsIdx[cls] % CLSCOL.length] : "#9aa3b5"; }
@@ -397,7 +416,7 @@
     var TW = 1000, TH = Math.round(TW * 793 / 900), OX = -TW / 2, OY = -TH / 2;
     var growth = S.kn && S.kn.growth != null ? clamp01(S.kn.growth) : 0.5, csc = 0.62 + 0.38 * growth;
     var CR = { cx: 0, cy: OY + TH * 0.4, rw: TW * 0.46 * csc, rh: TH * 0.31 * csc, cut: OY + TH * 0.67, tx: 0, ty: OY + TH * 0.55 };
-    if (!canopy) {   // nucleus: the Brain core in the middle, one spoke per class, the whole web around it
+    if (!canopy) {
       els.push({ data: { id: "__core", t: "core", label: "Brain", col: "#efe6cf", sz: 34, cls: "" } });
       arr(BG.classes).forEach(function (k, i) { els.push({ data: { id: "sp" + i, source: "__core", target: "C:" + k.id, k: "spoke" } }); });
     }
@@ -438,7 +457,7 @@
 
     var treeImg = new Image(); treeImg.onload = function () { if (S.cy === cy) { cy.$id("__tree").style({ "background-opacity": 0.002 }); cy.style().update(); } }; treeImg.src = "/static/logo-trunk.svg";
     var graphEls = cy.elements().not(".tree, .trunk, [k = 'branch']");
-    var warp = function () {   // force layout -> brain-shaped crown above the trunk (square to disc to the loader's two-lobe crown)
+    var warp = function () {
       var nodes = graphEls.nodes(), bb = nodes.boundingBox(), mx = (bb.x1 + bb.x2) / 2, my = (bb.y1 + bb.y2) / 2, sx = Math.max(1, bb.w / 2), sy = Math.max(1, bb.h / 2);
       cy.batch(function () {
         nodes.forEach(function (n) {
@@ -576,18 +595,21 @@
     render: function (el, data, ctx) {
       var key = (ctx && ctx.page) || "brain", S = ST[key] = ST[key] || { pos: {}, actor: "" };
       var b = data.brain_board || {}, act = data.brain_activity, bi = data.brain_index, kn = data.knowledge;
-      var sig = JSON.stringify([b.at, bi && bi.generation, kn && kn.total_kb, kn && kn.areas && kn.areas.length, data.brain_graph && data.brain_graph.generation, !!(data.brain_graph && data.brain_graph.ok)]);
+
+
+      function fresh(t, max) { var a = fileAge(t && t.at); return (t && t.at) + ":" + (a == null ? "u" : a > max ? "s" : "f"); }
+      var sig = JSON.stringify([b.at, fresh(b.today, 129600), fresh(b.gaps, 691200), bi && bi.generation, kn && kn.total_kb, kn && kn.areas && kn.areas.length, data.brain_graph && data.brain_graph.generation, !!(data.brain_graph && data.brain_graph.ok)]);
 
       if (!act || act.state !== "ok") { S.state = "nodata"; S.err = act && act.error ? String(act.error).slice(0, 80) : ""; }
       else { S.feedAge = age(act.written_at); S.state = S.feedAge == null || S.feedAge > MAX_AGE ? "stale" : "live"; }
       S.act = act;
-      if (S.sig === sig && S.tree && el.querySelector(".bb-tree")) { actorsBar(el, S); try { S.tree.update(); } catch (e) { /* tree gone */ } return; }
-      if (S.sig === sig && S.cy && S.cyGlow && el.querySelector(".bb-cy")) { actorsBar(el, S); try { S.cyGlow(); } catch (e) { /* graph gone */ } var bn0 = el.querySelector(".bb-banner"); if (bn0) { bn0.style.display = S.state === "live" ? "none" : "inline-block"; bn0.textContent = S.state === "nodata" ? "No data: access log not written" : "Stale: access log " + ageText(S.feedAge) + " old"; } return; }
+      if (S.sig === sig && S.tree && el.querySelector(".bb-tree")) { actorsBar(el, S); try { S.tree.update(); } catch (e) {  } return; }
+      if (S.sig === sig && S.cy && S.cyGlow && el.querySelector(".bb-cy")) { actorsBar(el, S); try { S.cyGlow(); } catch (e) {  } var bn0 = el.querySelector(".bb-banner"); if (bn0) { bn0.style.display = S.state === "live" ? "none" : "inline-block"; bn0.textContent = S.state === "nodata" ? "No data: access log not written" : "Stale: access log " + ageText(S.feedAge) + " old"; } return; }
       if (S.sig === sig && el.querySelector(".bb-cv")) { actorsBar(el, S); var bn = el.querySelector(".bb-banner"); if (bn) { bn.style.display = S.state === "live" ? "none" : "inline-block"; bn.textContent = S.state === "nodata" ? "No data: access log not written" : "Stale: access log " + ageText(S.feedAge) + " old"; } return; }
       S.sig = sig;
       S.kn = kn; S.bi = bi && bi.ok !== false ? bi : null; S.areaOf = areaMap(kn, S.bi);
-      if (S.cy) { try { S.cy.destroy(); } catch (e) { /* gone */ } S.cy = null; }
-      if (S.tree) { try { S.tree.destroy(); } catch (e) { /* gone */ } S.tree = null; }
+      if (S.cy) { try { S.cy.destroy(); } catch (e) {  } S.cy = null; }
+      if (S.tree) { try { S.tree.destroy(); } catch (e) {  } S.tree = null; }
 
 
       var top = ctx && ctx.compact ? "" : '<div class="bb-top">' + ring(arr(b.layers), ctx) + panels(b) + "</div>";
@@ -602,7 +624,7 @@
 
         var cyPath = function () { el.innerHTML = top + graphHtmlCy(act); actorsBar(el, S);
           loadCy().then(function (cytoscape) { if (S.sig === sig) { startCy(el, S, ctx, cytoscape); } }).catch(function (e) { if (S.sig === sig) { flat(e.message); } }); };
-        el.innerHTML = top + '<div class="bb-gwrap bb-treew" style="height:760px"></div>';   // shown while tree.js loads
+        el.innerHTML = top + '<div class="bb-gwrap bb-treew" style="height:760px"></div>';
         loadTree().then(function (TR) {
           if (S.sig !== sig) { return; }
           el.innerHTML = top + TR.html() + '<div class="bb-actors"></div>' + treeNote(act); actorsBar(el, S);

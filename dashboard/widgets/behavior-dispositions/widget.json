@@ -1,0 +1,21 @@
+{
+ "id": "behavior-dispositions",
+ "title": "Dispositions",
+ "version": "1.0.0",
+ "page": "farm",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 5
+ },
+ "refresh_s": 300,
+ "data": [
+  "dispositions"
+ ],
+ "entry": "widget.js",
+ "description": "The four labels on Farm behavior findings and use cases (UBA directive 4): how many carry each label, how many wait for one, what needs a look, the labels by detector, this week's tuning proposals and the nine-to-four Behavior Log map. Counts first; rows open in the details panel, five at most. Read only: a label is set on the home server with dispositions.py set.",
+ "pages": [
+  "farm",
+  "health-summary"
+ ]
+}

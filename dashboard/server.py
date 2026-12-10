@@ -13,6 +13,7 @@ pass
 
 
 import argparse
+import base64
 import csv
 import concurrent.futures
 import datetime
@@ -33,6 +34,7 @@ import re
 import random
 import shutil
 import socket
+import sqlite3
 import ssl
 import secrets
 import stat
@@ -43,9 +45,9 @@ import threading
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse, unquote
+from urllib.parse import parse_qs, quote, urlparse, unquote
 
-VERSION = "1.40.3"
+VERSION = "1.46.3"
 RELEASE_NAME = "Conuco v1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = {
@@ -58,8 +60,9 @@ CFG = {
     "investments": "/mnt/DataDrive/investments",
     "quotes": True,
     "release": os.path.expanduser("~/conuco-code/release-repo"),
-    "farm": os.path.expanduser("~/conuco-code/tools-repo"),
+    "farm": os.path.expanduser("~/conuco-code/release-repo"),
     "beta": os.path.expanduser("~/conuco/beta"),
+    "alpha_index": os.path.expanduser("~/.alpha/index"),
     "brain": os.path.expanduser("~/brain-git"),
     "console": "http://127.0.0.1:8765",
     "agents": os.path.expanduser("~/Library/LaunchAgents"),
@@ -195,6 +198,64 @@ LAN = {
     "cert": os.environ.get("CONUCO_DASHBOARD_TLS_CERT") or "",
     "key": os.environ.get("CONUCO_DASHBOARD_TLS_KEY") or "",
 }
+
+
+
+
+
+
+TAILNET_NETS = (ipaddress.ip_network("100.64.0.0/10"),)
+MOBILE_HOME = os.path.expanduser(os.environ.get("CONUCO_MOBILE_HOME") or "~/.conuco/mobile")
+MOBILE_KEYS = ("CONUCO_DASHBOARD_MOBILE_ADDR", "CONUCO_DASHBOARD_MOBILE_HOSTS", "CONUCO_DASHBOARD_MOBILE_TLS_CERT",
+               "CONUCO_DASHBOARD_MOBILE_TLS_KEY", "CONUCO_DASHBOARD_MOBILE_CA", "CONUCO_DASHBOARD_MOBILE_CLIENTS",
+               "CONUCO_DASHBOARD_MOBILE_ENROL")
+
+
+def mobile_env_file(path, environ=None):
+    pass
+
+
+
+    environ = os.environ if environ is None else environ
+    if any(environ.get(k) for k in MOBILE_KEYS):
+        return {}, ""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return {}, ""
+    except OSError as error:
+        return {}, "phone settings unreadable: %s" % type(error).__name__
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
+        return {}, "phone settings refused: not a regular file of this user, or writable by others"
+    out = {}
+    with open(path, "r", encoding="utf-8") as f:
+        for line in f.read(16384).splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            k, _, v = line.partition("=")
+            if k not in MOBILE_KEYS or not re.fullmatch(r"[A-Za-z0-9._:/,@+ -]{0,400}", v):
+                return {}, "phone settings refused: line %s is not a phone setting" % re.sub(r"[^A-Za-z0-9_]", "", k)[:40]
+            out[k] = v
+    return out, ""
+
+
+_MOBILE_FILE, MOBILE_FILE_PROBLEM = mobile_env_file(os.path.join(MOBILE_HOME, "dashboard-mobile.env"))
+
+
+def _menv(key, default=""):
+    return os.environ.get(key) or _MOBILE_FILE.get(key) or default
+MOBILE = {
+    "addr": _menv("CONUCO_DASHBOARD_MOBILE_ADDR").strip(),
+    "port": 8773, "grafana_port": 8779, "enrol_port": 8778,
+    "enrol": _menv("CONUCO_DASHBOARD_MOBILE_ENROL", "1").strip() == "1",
+    "clients": [c.strip() for c in _menv("CONUCO_DASHBOARD_MOBILE_CLIENTS", "100.64.0.0/10").split(",") if c.strip()],
+    "hosts": [h.strip().lower() for h in _menv("CONUCO_DASHBOARD_MOBILE_HOSTS").split(",") if h.strip()],
+    "cert": _menv("CONUCO_DASHBOARD_MOBILE_TLS_CERT"),
+    "key": _menv("CONUCO_DASHBOARD_MOBILE_TLS_KEY"),
+    "ca": _menv("CONUCO_DASHBOARD_MOBILE_CA"),
+}
+MOBILE_STATE = {}
 LOCAL_CLIENTS = {"127.0.0.1", "::1"} | {a.strip() for a in (os.environ.get("CONUCO_LOCAL_CLIENTS") or "").split(",") if a.strip()}
 
 
@@ -203,8 +264,16 @@ def local_client(ip):
     return ip in LOCAL_CLIENTS
 
 
-LAN_BLOCKED_DATA = {"holdings", "console", "intake", "sites", "deployments", "bridge", "handoffs", "upscale",
-                    "onboarding", "infra", "core_intake", "guardrails", "updates", "branding", "roles", "killswitch"}
+LAN_BLOCKED_DATA = {"dispositions", "holdings", "console", "intake", "sites", "deployments", "bridge", "handoffs", "upscale",
+                    "onboarding", "infra", "core_intake", "guardrails", "updates", "branding", "roles", "killswitch", "mobile"}
+
+
+
+
+
+
+MOBILE_DATA = frozenset(("handoffs",))
+MOBILE_WRITES = frozenset(("/api/bridge/upscale", "/api/bridge/upscale-sent"))
 
 
 
@@ -464,14 +533,14 @@ def iso(t=None):
     return (t or now_et()).isoformat(timespec="seconds")
 
 
-def cached(key, ttl, fn):
+def cached(key, ttl, fn, clock=time.time):
     with _CACHE_LOCK:
         hit = _CACHE.get(key)
-        if hit and time.time() - hit[0] < ttl:
+        if hit and clock() - hit[0] < ttl:
             return hit[1]
     value = fn()
     with _CACHE_LOCK:
-        _CACHE[key] = (time.time(), value)
+        _CACHE[key] = (clock(), value)
     return value
 
 
@@ -569,15 +638,53 @@ def _build_cards():
     return out
 
 
+def _cards_rebuild_bg():
+    pass
+
+    def run():
+        try:
+            value = _build_cards()
+            with _CACHE_LOCK:
+                _CACHE["cards"] = (time.monotonic(), value)
+        except Exception:
+            pass
+        finally:
+            _CARDS_BUILD.release()
+    try:
+        threading.Thread(target=run, daemon=True, name="cards-rebuild").start()
+        return True
+    except Exception:
+        return False
+
+
 def load_cards():
+
+
+
 
 
     with _CACHE_LOCK:
         hit = _CACHE.get("cards")
-        if hit and time.time() - hit[0] < 120:
+    if hit and time.monotonic() - hit[0] < 120:
+        return hit[1]
+    if hit:
+        if not _CARDS_BUILD.acquire(blocking=False):
+
+            with _CACHE_LOCK:
+                latest = _CACHE.get("cards")
+            if latest and time.monotonic() - latest[0] < 1800:
+                return latest[1]
+            raise NotAvailable("no card list under 30 minutes old yet; a rebuild is running, try again shortly")
+        if time.monotonic() - hit[0] < 1800 and _cards_rebuild_bg():
+
+
             return hit[1]
+        try:
+            return cached("cards", 120, _build_cards, clock=time.monotonic)
+        finally:
+            _CARDS_BUILD.release()
     with _CARDS_BUILD:
-        return cached("cards", 120, _build_cards)
+        return cached("cards", 120, _build_cards, clock=time.monotonic)
 
 
 def warm_cards(period=90):
@@ -587,8 +694,8 @@ def warm_cards(period=90):
             try:
                 with _CARDS_BUILD:
                     value = _build_cards()
-                with _CACHE_LOCK:
-                    _CACHE["cards"] = (time.time(), value)
+                    with _CACHE_LOCK:
+                        _CACHE["cards"] = (time.monotonic(), value)
             except Exception:
                 pass
             time.sleep(period)
@@ -735,7 +842,7 @@ def warm_brain(period=120):
     pass
 
     with _CACHE_LOCK:
-        todo = [f for f in (d_brain_index, d_brain_board, d_brain_graph, d_knowledge) if f.__name__ not in _WARM_STARTED]
+        todo = [f for f in (d_brain_index, d_brain_board, d_brain_graph, d_knowledge, d_suggestions) if f.__name__ not in _WARM_STARTED]
         _WARM_STARTED.extend(f.__name__ for f in todo)
 
     def loop(fn, delay):
@@ -754,9 +861,15 @@ def warm_brain(period=120):
                 _WARM_STARTED.remove(fn.__name__)
 
 
+
+
+_TS_FRAC = re.compile(r"(\d\d:\d\d:\d\d)\.(\d+)")
+
+
 def parse_ts(text):
+    s = _TS_FRAC.sub(lambda m: m.group(1) + "." + (m.group(2) + "000000")[:6], str(text).replace("Z", "+00:00"), count=1)
     try:
-        return datetime.datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+        return datetime.datetime.fromisoformat(s)
     except ValueError:
         return None
 
@@ -876,6 +989,7 @@ DASH_RE = re.compile(r'^- (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ET Owner words \(home 
 
 
 
+
 APPENDED_RE = re.compile(r'^- \((A\d+[a-z]?)\) (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ET Owner words \(home server dashboard, '
                          r'(APPROVE|HOLD|DISAPPROVE)\): "(.*?)"', re.M)
 
@@ -905,6 +1019,16 @@ def parse_register(text):
         rows.append({"id": cells[0], "machine": cells[1], "owner": cells[2], "status": cells[3],
                      "item": cells[4][:300], "card": cells[5][:200], "due": cells[6] if len(cells) > 6 else ""})
     return rows
+
+
+
+
+try:
+    FRONTDOOR_PORT = int(os.environ.get("CONUCO_FRONTDOOR_PORT") or 0)
+except ValueError:
+    FRONTDOOR_PORT = 0
+if not 0 < FRONTDOOR_PORT < 65536:
+    FRONTDOOR_PORT = 0
 
 
 def d_register():
@@ -943,11 +1067,11 @@ def next_run(calendar):
 
 BELOW_BAR_EXIT = {
     "com.conuco.local-model-evals": ("1", "ran; some skills did not meet the bar"),
-    "com.conuco.beta-night": ("1", "ran; result not PASS, see Training"),
-    "com.conuco.beta-day": ("1", "ran; result not PASS, see Training"),
+    "com.conuco.beta-night": ("1", "ran; result guardrail checks did not PASS, see Training"),
+    "com.conuco.beta-day": ("1", "ran; result guardrail checks did not PASS, see Training"),
 
 
-    "com.conuco.guardrail-batch": ("1", "ran; guardrail checks did not all pass, see Guardrails"),
+    "com.conuco.guardrail-batch": ("1", "ran; guardrail checks did not all of all PASS, prod push blocked, see Guardrails"),
 }
 
 
@@ -1249,7 +1373,50 @@ def d_backup():
     return {"state": worst, "detail": "; ".join(parts), "checked_at": iso()}
 
 
-def d_release():
+
+
+
+RELEASE_CACHE_S = 300
+_RELEASE_LOCK = threading.Lock()
+_RELEASE_CACHE = {"entry": None}
+
+
+def _release_sig(repo):
+    pass
+
+    g = os.path.join(repo, ".git")
+    if not os.path.isdir(g):
+        return None
+    names = ["HEAD", "packed-refs"] + ["refs/remotes/origin/" + b for b in ("dev", "preprod", "prod")]
+    try:
+        head = open(os.path.join(g, "HEAD"), encoding="utf-8").read().strip()
+    except OSError:
+        return None
+    if head.startswith("ref: "):
+        names.append(head[5:])
+    sig = [("HEAD-text", head)]
+    for n in names:
+        try:
+            st = os.stat(os.path.join(g, n))
+            sig.append((n, st.st_mtime_ns, st.st_ctime_ns, st.st_size))
+        except OSError:
+            sig.append((n, None, None, None))
+    return tuple(sig)
+
+
+def d_release(runner=None):
+    pass
+    sig = _release_sig(CFG["release"])
+    with _RELEASE_LOCK:
+        e = _RELEASE_CACHE["entry"]
+        if sig is not None and e is not None and e[0] == sig and time.monotonic() - e[1] < RELEASE_CACHE_S:
+            return dict(e[2])
+        out = _release_uncached(runner or run)
+        _RELEASE_CACHE["entry"] = (sig, time.monotonic(), dict(out)) if sig is not None else None
+    return out
+
+
+def _release_uncached(run):
     out = {"name": RELEASE_NAME, "dashboard": VERSION}
     for key, ref in (("dev", "origin/dev"), ("preprod", "origin/preprod"), ("prod", "origin/prod")):
         rc, o = run(["git", "-C", CFG["release"], "log", "-1", "--format=%h %cI %s", ref])
@@ -1319,6 +1486,16 @@ def d_ollama():
         out["up"] = True
     except Exception:
         pass
+    out["ollama"] = out["up"]
+    try:
+        have, now = {str(m).split(":")[0] for m in out["loaded"]}, _now_utc()
+        for name, m in sorted(read_json(nas("status", "local-queue-heartbeat.json"))["models"].items()):
+            last = _aware(parse_ts(m["last_output_at"])) if isinstance(m, dict) and m.get("last_output_at") else None
+            if last and 0 <= (now - last).total_seconds() <= 3600 and name not in have:
+                out["loaded"].append(name)
+        out["up"] = out["up"] or bool(out["loaded"])
+    except Exception:
+        pass
     return out
 
 
@@ -1378,9 +1555,9 @@ def d_launcher():
                 status = "sync %s, %s cards" % (meta.get("exported_at", "?")[11:16], meta.get("card_count", "?"))
                 state = "amber" if meta.get("partial") else "green"
             if key == "alpha":
-                b = [m for m in oll["loaded"] if m and "beta" not in m.lower()]
-                status = ("loaded " + b[0]) if b else ("Ollama up" if oll["up"] else "Ollama down")
-                state = "green" if oll["up"] else "red"
+                b = [m for m in oll["loaded"] if m and m.lower().startswith("alpha")]
+                status = ("loaded " + b[0]) if b else ("Ollama up" if oll.get("ollama") else "no answer in the last hour")
+                state = "green" if b or oll.get("ollama") else "red"
             if key == "beta":
                 tr = d_training().get("latest") or {}
                 status = "last run " + tr.get("run", "none")
@@ -1510,8 +1687,253 @@ def d_roster():
     return {"bots": bots}
 
 
+
+
+
+
+
+
+
+
+DISPO_LABELS = ("False Positive", "Important", "Reviewed", "Save for Later")
+DISPO_KINDS = ("finding", "use_case")
+DISPO_TUNING_RE = re.compile(r"tuning-(\d{4})-W(\d{2})\.md")
+DISPO_MAX = {"report": 16_000_000, "log": 8_000_000, "map": 200_000, "tuning": 200_000}
+DISPO_TOP = 5
+
+
+DISPO_FILES = {"report": ("db", ("behavior", "backtests", "LAST.json")), "log": ("db", ("behavior", "dispositions.jsonl")),
+               "tuning": ("db", ("behavior", "tuning")), "map": ("farm", ("tools", "behavior_findings", "disposition-map.json"))}
+
+
+def _dispo_dir(base, parts):
+    pass
+
+    try:
+        fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+    except FileNotFoundError:
+        return None
+    for part in parts:
+        try:
+            nfd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+        except FileNotFoundError:
+            os.close(fd)
+            return None
+        except OSError as error:
+            os.close(fd)
+            raise ValueError("%s is a link or not a folder (%s)" % (part, errno.errorcode.get(error.errno, error.errno)))
+        os.close(fd)
+        fd = nfd
+    return fd
+
+
+def _dispo_read_at(dfd, name, cap):
+    pass
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        raise ValueError("%s is a link or cannot be opened (%s)" % (name, errno.errorcode.get(error.errno, error.errno)))
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError("%s is not a regular file" % name)
+        if st.st_size > cap:
+            raise ValueError("%s is larger than %d bytes" % (name, cap))
+        with os.fdopen(fd, "rb") as f:
+            fd = None
+            data = f.read(cap + 1)
+        if len(data) > cap:
+            raise ValueError("%s grew past %d bytes while read" % (name, cap))
+        return data.decode("utf-8", "replace")
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def _dispo_read(paths, key, cap):
+    root, parts = DISPO_FILES[key]
+    dfd = _dispo_dir(paths[root], parts[:-1])
+    if dfd is None:
+        return None
+    try:
+        return _dispo_read_at(dfd, parts[-1], cap)
+    finally:
+        os.close(dfd)
+
+
+def _dispo_paths():
+    return {"db": CFG["db"], "farm": CFG["farm"]}
+
+
+def _dispo_map(text):
+    pass
+    if text is None:
+        return None, "disposition-map.json not found"
+    try:
+        m = json.loads(text)
+        values = m["map_values"]
+        if tuple(m["labels"]) != DISPO_LABELS or not isinstance(values, dict):
+            raise ValueError("labels differ from the four")
+        for k, v in values.items():
+            if not isinstance(v, dict) or "label" not in v:
+                raise ValueError("%s has no label key" % str(k)[:40])
+            if v["label"] is not None and v["label"] not in DISPO_LABELS:
+                raise ValueError("%s maps to a label that is not one of the four" % str(k)[:40])
+        return m, ""
+    except Exception as error:
+        return None, "disposition-map.json refused (%s)" % (str(error)[:80] or type(error).__name__)
+
+
+def _dispo_log(text):
+    pass
+    latest, lines, bad = {}, 0, 0
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        lines += 1
+        try:
+            e = json.loads(line)
+        except ValueError:
+            bad += 1
+            continue
+        if not isinstance(e, dict) or e.get("label") not in DISPO_LABELS or e.get("kind") not in DISPO_KINDS or \
+                not isinstance(e.get("target"), str):
+            bad += 1
+            continue
+        latest[(e["kind"], e["target"])] = e
+    return latest, lines, bad
+
+
+def _dispo_tuning(paths):
+    root, parts = DISPO_FILES["tuning"]
+    dfd = _dispo_dir(paths[root], parts)
+    if dfd is None:
+        return None
+    try:
+        names = [n for n in os.listdir(dfd) if DISPO_TUNING_RE.fullmatch(n)]
+        if not names:
+            return None
+        name = max(names, key=lambda n: tuple(int(x) for x in DISPO_TUNING_RE.fullmatch(n).groups()))
+        text = _dispo_read_at(dfd, name, DISPO_MAX["tuning"]) or ""
+    finally:
+        os.close(dfd)
+    props = text.split("## Proposals", 1)[1] if "## Proposals" in text else ""
+    items = [ln[2:].strip() for ln in props.splitlines() if ln.startswith("- ")]
+    items = [x for x in items if x.rstrip(".").lower() != "none this week"]
+    return {"file": name, "week": "%s-W%s" % DISPO_TUNING_RE.fullmatch(name).groups(), "proposals": len(items),
+            "items": [x[:300] for x in items[:DISPO_TOP]], "text": text[:6000]}
+
+
+def _s(v, n=200):
+    return v[:n] if isinstance(v, str) else ("" if v is None else str(v)[:n])
+
+
+def dispositions_summary(paths=None):
+    p = paths or _dispo_paths()
+    raw = _dispo_read(p, "report", DISPO_MAX["report"])
+    if raw is None:
+        raise NotAvailable("no behavior backtest yet (DataDrive behavior/backtests/LAST.json)")
+    rep = json.loads(raw)
+    records = [r for r in rep.get("records") or [] if isinstance(r, dict) and isinstance(r.get("finding_id"), str)]
+    use_cases = [u for u in rep.get("use_cases") or [] if isinstance(u, dict) and isinstance(u.get("usecase_id"), str)]
+    dmap, map_note = _dispo_map(_dispo_read(p, "map", DISPO_MAX["map"]))
+    log_text = _dispo_read(p, "log", DISPO_MAX["log"])
+    log, log_lines, log_bad = _dispo_log(log_text)
+
+    disp, old_counts = {}, {}
+    for r in records:
+        old = (r.get("imported") or {}).get("disposition")
+        if old:
+            old_counts[_s(old, 60)] = old_counts.get(_s(old, 60), 0) + 1
+        spec = (dmap or {}).get("map_values", {}).get(old) if old else None
+        if spec and spec.get("label"):
+            disp[("finding", r["finding_id"])] = {"label": spec["label"], "at": r.get("created_at"), "from": old,
+                                                  "by": "Behavior Log (mapped by disposition-map.json v%s)" % dmap.get("version"),
+                                                  "reason": "%s: %s" % (old, spec.get("why") or "")}
+    disp.update(log)
+    rec = {r["finding_id"]: r for r in records}
+    ucs = {u["usecase_id"]: u for u in use_cases}
+    disp = {k: v for k, v in disp.items() if (k[0] == "finding" and k[1] in rec) or (k[0] == "use_case" and k[1] in ucs)}
+
+    def item(key, d):
+        kind, tid = key
+        src = rec.get(tid) if kind == "finding" else ucs.get(tid)
+        ent = src.get("entity") or {}
+        beh = (src.get("behavior") or {}) if kind == "finding" else {}
+        return {"kind": kind, "id": _s(tid, 80), "label": d["label"], "at": _s(d.get("at"), 40), "by": _s(d.get("by"), 120),
+                "reason": _s(d.get("reason"), 240), "from": _s(d.get("from"), 60), "member": _s(ent.get("name"), 60),
+                "code": _s(beh.get("code") if kind == "finding" else src.get("name"), 60),
+                "text": _s(beh.get("text") if kind == "finding" else src.get("condition_text"), 200),
+                "severity": _s(src.get("severity"), 20)}
+
+    items = sorted((item(k, v) for k, v in disp.items()), key=lambda i: i["at"], reverse=True)
+    labels = {}
+    for lab in DISPO_LABELS:
+        mine = [i for i in items if i["label"] == lab]
+        labels[lab] = {"count": len(mine), "findings": sum(1 for i in mine if i["kind"] == "finding"),
+                       "use_cases": sum(1 for i in mine if i["kind"] == "use_case"), "newest": mine[:DISPO_TOP]}
+    detectors = {}
+    for i in items:
+        if i["kind"] != "finding":
+            continue
+        d = detectors.setdefault(i["code"] or "(none)", {"code": i["code"] or "(none)", "count": 0,
+                                                          "labels": {lab: 0 for lab in DISPO_LABELS}, "newest": []})
+        d["count"] += 1
+        d["labels"][i["label"]] += 1
+        if len(d["newest"]) < DISPO_TOP:
+            d["newest"].append(i)
+    labelled = {k[1] for k in disp if k[0] == "finding"}
+    waiting = [r for r in records if r["finding_id"] not in labelled]
+    attention = [i for i in items if i["label"] in ("Important", "Save for Later")]
+    mapping = [{"value": _s(k, 60), "label": v.get("label"), "why": _s(v.get("why"), 200), "findings": old_counts.get(k, 0)}
+               for k, v in ((dmap or {}).get("map_values") or {}).items()]
+    snap = rep.get("snapshot") or {}
+    return {
+        "backtest": {"ran_at": _s(rep.get("ran_at"), 40), "window": _s(snap.get("window"), 60), "tool": _s(rep.get("tool"), 60),
+                     "verdict": _s(rep.get("verdict"), 20), "rule": _s(rep.get("rule"), 200)},
+        "total": len(records), "use_cases": len(use_cases), "labels": labels,
+        "waiting": {"count": len(waiting), "open": sum(1 for r in waiting if (r.get("imported") or {}).get("disposition") == "Open"),
+                    "no_value": sum(1 for r in waiting if not (r.get("imported") or {}).get("disposition"))},
+        "attention": {"count": len(attention), "newest": attention[:DISPO_TOP]},
+        "detectors": sorted(detectors.values(), key=lambda d: (-d["count"], d["code"]))[:40],
+        "detector_count": len(detectors),
+        "log": {"exists": log_text is not None, "lines": log_lines, "refused": log_bad, "targets": sum(1 for k in log if k in disp),
+                "unknown": sum(1 for k in log if k not in disp)},
+        "map": {"ok": dmap is not None, "note": map_note, "version": (dmap or {}).get("version"), "values": mapping},
+        "tuning": _dispo_tuning(p),
+        "rule": "Read only. Labels are set on the home server (dispositions.py set); a label never changes a weight, threshold or catalog.",
+    }
+
+
+def d_dispositions():
+    return cached("dispositions", 60, dispositions_summary)
+
+
+def _feeds_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("conuco_feeds", os.path.join(HERE, "feeds", "feeds.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def d_usage():
-    return optional_json(os.path.join(CFG["db"], "usage", "rollup.json"))
+    pass
+
+    roll = optional_json(os.path.join(CFG["db"], "usage", "rollup.json"))
+    if isinstance(roll, dict) and roll.get("state") != "error":
+        try:
+            f = cached("feeds_mod", 3600, _feeds_module)
+            c = dict(f.cfg(), nas=CFG["nas"])
+            roll = dict(roll, local=cached("usage_local", 120, lambda: f.local_models(c)),
+                        local_basis="Last 24 hours of the llm_queue call log and the local queue heartbeat, read live (every 2 minutes). "
+                                    "Tokens/s is tokens out per second of run time.")
+        except Exception as error:
+            roll = dict(roll, local_error=type(error).__name__)
+    return roll
 
 
 def _front(text):
@@ -1687,7 +2109,49 @@ def d_adoption():
     return {"items": items, "adopted": adopted, "source": "board export (no Scout radar file yet)"}
 
 
+
+
+
+
+
+WARM_FEED_TTL = 60
+
+
 def d_suggestions():
+    out = cached_warm("suggestions", WARM_FEED_TTL, _suggestions_build, stale=3600)
+    if out.get("gen") != _sug_gen():
+        out = _suggestions_build()
+        with _CACHE_LOCK:
+            if out.get("gen") == _SUG_GEN[0]:
+                _CACHE["suggestions"] = (time.time(), out)
+    return out
+
+
+def d_holdings():
+    return cached_warm("holdings", WARM_FEED_TTL, _holdings_build, stale=3600)
+
+
+_SUG_GEN = [0]
+
+
+def _sug_gen():
+    with _CACHE_LOCK:
+        return _SUG_GEN[0]
+
+
+def _suggestions_build():
+
+
+    for _ in range(3):
+        gen = _sug_gen()
+        out = _suggestions_read()
+        if _sug_gen() == gen:
+            break
+    out["gen"] = gen
+    return out
+
+
+def _suggestions_read():
     items = []
     for path in sorted(glob.glob(os.path.join(CFG["db"], "suggestions", "S-*.json"))):
         try:
@@ -1969,7 +2433,7 @@ def invest_history(drop, files):
     return [seen[d] for d in sorted(seen)]
 
 
-def d_holdings():
+def _holdings_build():
 
     base, drop = invest_dirs()
     files = []
@@ -2015,6 +2479,9 @@ def suggest(body):
             os.write(fd, (json.dumps(rec, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
         finally:
             os.close(fd)
+    with _CACHE_LOCK:
+        _SUG_GEN[0] += 1
+        _CACHE.pop("suggestions", None)
     return {"id": rec["id"]}
 
 
@@ -2132,7 +2599,7 @@ def d_knowledge():
                 areas.append({"name": name, "docs": docs, "kb": size // 1024, "kind": tag})
         chunks = 0
         try:
-            chunks = int(read_json(os.path.join(CFG["beta"], "index", "index-meta.json")).get("n", 0))
+            chunks = alpha_index_state()[0]
         except Exception:
             pass
         total_kb = sum(a["kb"] for a in areas)
@@ -2241,7 +2708,11 @@ def d_brain_canopy():
     if not isinstance(g, dict) or not g.get("ok"):
         return {"ok": False, "error": "brain graph not available"}
     nodes, n = [], 0
-    for x in g.get("nodes") or []:
+
+
+    raw = list(g.get("nodes") or [])
+    raw.sort(key=lambda x: (x.get("t") not in ("class", "division"), not x.get("mod"), str(x.get("mod") or "")))
+    for x in raw:
         t = x.get("t")
         if t == "class":
             continue
@@ -2321,22 +2792,377 @@ def d_brain_rd():
     return cached("brain_rd", 3600, lambda: read_json(os.path.join(HERE, "data", "brain-rd.json")))
 
 
+
+
+
+
+
+TODAY_WINDOW_H = 24
+_TD_JOB = re.compile(r"^Job (?:com\.conuco\.)?([\w.-]+) (FAILED|PARKED) at (\S+) \(exit (-?\d+) after (\S+) attempts?\):\s*(.*)$")
+_TD_MERGE = re.compile(r"^Brain merge (FAILED|PARKED) at (\S+) \(exit (-?\d+)[^)]*\):\s*(.*)$")
+_TD_PIPE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ET card pipeline ([\d.]+): (\d+) card drafts \((\d+) parked; (\d+) of (\d+) points passed[^;]*; (\d+) failed, (\d+) unreadable")
+_TD_HELD = re.compile(r"^Inbox gate held (\d+) folder\(s\)[^0-9]*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ET")
+_TD_ET = re.compile(r"(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2}) ET")
+_TD_ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})")
+
+
+def _td_et(date, hh, mm):
+    from zoneinfo import ZoneInfo
+    d = datetime.datetime.strptime("%s %s:%s" % (date, hh, mm), "%Y-%m-%d %H:%M")
+    return d.replace(tzinfo=ZoneInfo("America/New_York"))
+
+
+def _td_when(ln):
+    pass
+    m = _TD_ISO.search(ln)
+    if m:
+        t = parse_ts(m.group(0))
+        if t:
+            return _aware(t)
+    m = _TD_ET.search(ln)
+    if m:
+        return _td_et(m.group(1), m.group(2), m.group(3))
+    return None
+
+
+def _td_reason(state, code, why):
+    pass
+    w = (why or "").strip()
+    if "wall-clock cap" in w:
+        return "ran out of time and was stopped"
+    if "not mounted" in w.lower():
+        return "the Brain share was not mounted"
+    if re.match(r"^exit -?\d+; see the job's own log", w) or not w:
+        return "stopped with an error (exit %s)" % code
+    w = re.split(r"(?::\s*/|\s+Owner \w+, fix by|\s+\[event )", w)[0].strip().rstrip(".:")
+    w = re.sub(r"/\S+", "a file", w)
+    return (w[:110] + "…") if len(w) > 110 else (w or "stopped with an error (exit %s)" % code)
+
+
+def _td_scrub(text):
+    pass
+    t = re.sub(r"\s*\[event [^\]]*\]?", "", text or "")
+    t = _TD_ISO.sub("", t)
+    t = re.sub(r"(?<![\w/])(?:~/|/)[\w.@~-]+(?:/[\w.@~-]+)*/?", "a file", t)
+    t = re.sub(r"\bcom\.conuco\.([\w-]+)", lambda m: m.group(1).replace("-", " "), t)
+    t = re.sub(r"^\d{1,2}:\d{2} ET\s*", "", t.strip())
+    t = re.sub(r"\s{2,}", " ", t).strip()
+    return (t[:157] + "…") if len(t) > 160 else t
+
+
+def _td_name(job):
+    return job.replace("-", " ").replace("_", " ").strip().capitalize()
+
+
+def today_digest(text, now=None, window_h=TODAY_WINDOW_H):
+    pass
+
+    now = _aware(now) if now else datetime.datetime.now(datetime.timezone.utc)
+    since = now - datetime.timedelta(hours=window_h)
+    jobs, runs, held, alerts, other = {}, [], [], [], []
+    trend = []
+    for raw in (text or "").splitlines():
+        ln = re.sub(r"^[-*]\s+", "", raw.strip())
+        if not _bi_shown(ln):
+            continue
+        when = _td_when(ln)
+        m = _TD_PIPE.match(ln)
+        if m:
+            run_ = {"at": _td_et(*re.match(r"(\S+) (\d\d):(\d\d)", m.group(1)).groups()).isoformat(timespec="minutes"),
+                    "version": m.group(2), "drafts": int(m.group(3)), "parked": int(m.group(4)), "passed": int(m.group(5)),
+                    "points": int(m.group(6)), "failed": int(m.group(7)), "unreadable": int(m.group(8))}
+            trend.append(run_)
+            if when and when >= since:
+                runs.append(run_)
+            continue
+        if not when or when < since or when > now + datetime.timedelta(hours=1):
+            continue
+        m = _TD_JOB.match(ln)
+        mm = None if m else _TD_MERGE.match(ln)
+        if m or mm:
+            if m:
+                job, state, code, why, owner = m.group(1), m.group(2), m.group(4), m.group(6), None
+                o = re.search(r"Owner (\w+), fix by", why)
+                owner = o.group(1) if o else None
+            else:
+                job, state, code, why, owner = "brain-merge", mm.group(1), mm.group(3), mm.group(4), None
+            j = jobs.setdefault(job, {"job": job, "name": "Brain merge" if job == "brain-merge" else _td_name(job),
+                                      "failed": 0, "parked": 0, "owner": owner, "events": []})
+            j["failed" if state == "FAILED" else "parked"] += 1
+            j["events"].append({"at": when.isoformat(timespec="seconds"), "state": state, "reason": _td_reason(state, code, why)})
+            continue
+        m = _TD_HELD.match(ln)
+        if m:
+            held.append({"at": when.isoformat(timespec="minutes"), "folders": int(m.group(1))})
+            continue
+        if "ALERT" in ln:
+            alerts.append({"at": when.isoformat(timespec="minutes"), "text": _td_scrub(ln)})
+            continue
+        other.append({"at": when.isoformat(timespec="minutes"), "text": _td_scrub(ln)})
+    out_jobs = []
+    for j in jobs.values():
+        j["events"].sort(key=lambda e: e["at"], reverse=True)
+        j["count"] = j["failed"] + j["parked"]
+        j["last_at"] = j["events"][0]["at"]
+        j["reason"] = j["events"][0]["reason"]
+        j["state"] = "FAILED" if j["failed"] else "PARKED"
+        j["events"] = j["events"][:12]
+        out_jobs.append(j)
+    out_jobs.sort(key=lambda j: (j["last_at"]), reverse=True)
+    tot = {k: sum(r[k] for r in runs) for k in ("drafts", "parked", "passed", "points", "failed", "unreadable")}
+    return {"ok": True, "window_h": window_h, "since": since.isoformat(timespec="minutes"), "now": now.isoformat(timespec="minutes"),
+            "jobs": out_jobs, "job_events": sum(j["count"] for j in out_jobs),
+            "pipeline": dict(tot, runs=len(runs), last=(trend[-1] if trend else None), trend=trend[-8:]),
+            "held": {"count": sum(h["folders"] for h in held), "events": held[-5:]},
+            "alerts": alerts[-5:], "other": other[-5:]}
+
+
+def d_brain_today():
+    pass
+    def build():
+        try:
+            text, at = _bi_read(nas("today.md"), 400000, True)
+        except FileNotFoundError:
+            return {"ok": False, "state": "nodata", "note": "The daily read has not been written yet."}
+        out = today_digest(text)
+        out["written_at"] = at
+        gaps, gaps_at = _bi_lines(nas("gaps.md"), with_time=True)
+        out["gaps"] = {"count": len(gaps) if gaps is not None else None, "lines": (gaps or [])[:50], "at": gaps_at}
+        return out
+    return cached_warm("brain_today", 300, build)
+
+
+
+
+RR_THEMES = [
+    ("security", "Security and standards", ["standards", "vendor", "threat-intel", "certifications", "splunk-soar", "web-release-standards"]),
+    ("ai", "AI and models", ["ai", "military-ai", "tooling", "knowledge-organization"]),
+    ("infra", "Infrastructure and ops", ["networking", "cloud-containers", "data-databases", "macos-admin", "linux", "home-lab", "observability", "tactical-comms"]),
+    ("software", "Software and web", ["tech-development", "web-development", "python", "java", "programming-languages"]),
+    ("service", "Service and benefits", ["army", "va-benefits"]),
+    ("business", "Business and money", ["finance", "financial-planning", "business-development", "business-operations", "funding", "ecommerce",
+                                        "marketing-content", "quant-analysis", "home-loans", "project-management"]),
+    ("learning", "Learning and reference", ["mit-open-learning", "university-open-courses", "open-access-books", "general-reference", "history-computing",
+                                            "mathematics", "physics", "writing", "it-learning", "uk-ireland-open-resources", "aeronautics",
+                                            "space-exploration", "electrical-engineering"]),
+    ("home", "Home and life", ["gardening", "homesteading", "carpentry", "baking", "car-maintenance", "outdoors", "travel", "emergency-preparedness",
+                               "solar-energy", "florida-law", "kids-stories", "tcg", "streaming"]),
+]
+RR_NEW_DAYS = 14
+RR_AREA_NAMES = {"ai": "AI", "tcg": "TCG", "va-benefits": "VA benefits", "splunk-soar": "Splunk SOAR", "military-ai": "Defense AI",
+                 "mit-open-learning": "MIT open learning", "it-learning": "IT learning", "uk-ireland-open-resources": "UK and Ireland open resources",
+                 "macos-admin": "macOS admin"}
+
+
+def _rr_name(area):
+    return RR_AREA_NAMES.get(area) or area.replace("-", " ").capitalize()
+
+
+def research_roots_model(manifests, ledger, packs, brief=None, head=None, now=None):
+    pass
+    now = _aware(now) if now else datetime.datetime.now(datetime.timezone.utc)
+    cut = (now - datetime.timedelta(days=RR_NEW_DAYS)).date().isoformat()
+    theme_of = {}
+    for tid, _, areas in RR_THEMES:
+        for a in areas:
+            theme_of.setdefault(a, tid)
+    areas, tot = [], {"sources": 0, "shelf": 0, "held": 0, "waiting": 0, "errors": 0}
+    newest = ""
+    for area in sorted(manifests):
+        entries = [e for e in (manifests[area] or []) if isinstance(e, dict) and e.get("id")]
+        if not entries:
+            continue
+        a = {"id": area, "name": _rr_name(area), "theme": theme_of.get(area, "other"), "sources": len(entries),
+             "shelf": 0, "held": 0, "waiting": 0, "errors": 0, "first": "", "last": "", "publishers": {}, "items": []}
+        for e in entries:
+            led = ledger.get(e["id"]) or {}
+            vs = [v for v in (led.get("versions") or []) if isinstance(v, dict)]
+            dates = sorted(str(v.get("fetched_at") or "")[:10] for v in vs if v.get("fetched_at"))
+            flag = str(e.get("license_flag") or "NONE")
+            if vs:
+                st = "shelf"
+            elif flag not in ("NONE", "") and ("Owner" in flag or "link-only" in flag or "HOLD" in flag):
+                st = "held"
+            else:
+                st = "waiting"
+            a[st] += 1
+            if led.get("last_error"):
+                a["errors"] += 1
+            if dates:
+                a["first"] = min(a["first"] or dates[0], dates[0])
+                a["last"] = max(a["last"], dates[-1])
+            pub = str(e.get("publisher") or "").strip()
+            if pub:
+                a["publishers"][pub] = a["publishers"].get(pub, 0) + 1
+            a["items"].append([str(e.get("title") or e["id"])[:140], st, dates[0] if dates else "", pub[:60]])
+        a["new"] = bool(a["first"] and a["first"] >= cut)
+        a["publishers"] = [p for p, _ in sorted(a["publishers"].items(), key=lambda kv: (-kv[1], kv[0]))[:3]]
+        a["items"] = sorted(a["items"], key=lambda it: (it[2] or "0"), reverse=True)[:60]
+        for k in tot:
+            tot[k] += a[k]
+        newest = max(newest, a["last"])
+        areas.append(a)
+    pk = []
+    for name in sorted(packs):
+        text = packs[name] or ""
+        first = (text.strip().splitlines() or [name])[0].lstrip("# ").strip()
+        title = re.split(r"\s+research pack\b|\s+\(", first, flags=re.I)[0]
+        m = re.search(r"Built (\d{4}-\d{2}-\d{2})", text)
+        built = m.group(1) if m else ""
+        pk.append({"id": name, "name": title[:90] or name, "built": built, "new": bool(built and built >= cut)})
+        newest = max(newest, built)
+    themes = []
+    for tid, tname, _ in RR_THEMES + [("other", "Other", [])]:
+        mine = [a for a in areas if a["theme"] == tid]
+        if mine:
+            themes.append({"id": tid, "name": tname, "areas": [a["id"] for a in sorted(mine, key=lambda a: -a["sources"])],
+                           "sources": sum(a["sources"] for a in mine), "new": sum(1 for a in mine if a["new"])})
+    out = {"ok": True, "as_of": newest, "head": head, "new_days": RR_NEW_DAYS, "totals": dict(tot, areas=len(areas), packs=len(pk)),
+           "themes": themes, "areas": areas, "packs": pk, "new_areas": [a["id"] for a in areas if a["new"]]}
+    if isinstance(brief, dict) and isinstance(brief.get("graph"), dict):
+        g = brief["graph"]
+        cnt = {}
+        for n in g.get("nodes") or []:
+            if isinstance(n, list) and len(n) > 1 and n[1] != "pattern":
+                cnt[n[1]] = cnt.get(n[1], 0) + 1
+        out["brief"] = {"as_of": brief.get("as_of"), "updated": brief.get("updated"), "groups": g.get("groups") or {}, "counts": cnt,
+                        "patterns": [n[0] for n in (g.get("nodes") or []) if isinstance(n, list) and len(n) > 1 and n[1] == "pattern"]}
+    return out
+
+
+def _rr_batch(git_dir, specs, timeout=30):
+    pass
+    try:
+        p = subprocess.run(["git", "--git-dir", git_dir, "cat-file", "--batch"], input="".join(x + "\n" for x in specs).encode(),
+                           capture_output=True, timeout=timeout)
+        return p.returncode, p.stdout
+    except Exception:
+        return 99, b""
+
+
+def _rr_parse_batch(buf, names):
+    pass
+
+    files, i = {}, 0
+    for n in names:
+        nl = buf.find(b"\n", i)
+        if nl < 0:
+            raise NotAvailable("the Conuco-Sources mirror could not be read")
+        head = buf[i:nl].split()
+        i = nl + 1
+        if len(head) == 2 and head[1] == b"missing":
+            continue
+        if len(head) < 3 or head[1] != b"blob" or not head[2].isdigit():
+            raise NotAvailable("the Conuco-Sources mirror could not be read")
+        size = int(head[2])
+        if i + size > len(buf):
+            raise NotAvailable("the Conuco-Sources mirror could not be read")
+        files[n] = buf[i:i + size].decode("utf-8", "replace")
+        i += size + 1
+    return files
+
+
+def _rr_read_mirror(git_dir, runner=None, batch=None):
+    pass
+    rc, names = (runner or run)(["git", "--git-dir", git_dir, "ls-tree", "-r", "--name-only", "HEAD", "--", "manifest", "ledger", "packs"], timeout=20)
+    if rc != 0:
+        raise NotAvailable("the Conuco-Sources mirror could not be read")
+    want = [n for n in names.splitlines() if (n.startswith(("manifest/", "ledger/")) and n.endswith(".json")) or
+            (n.startswith("packs/") and n.endswith("/PACK.md"))]
+    rc, out = (batch or _rr_batch)(git_dir, ["HEAD:" + n for n in want])
+    if rc != 0:
+        raise NotAvailable("the Conuco-Sources mirror could not be read")
+    files = _rr_parse_batch(out, want)
+    rc, h = (runner or run)(["git", "--git-dir", git_dir, "log", "-1", "--format=%h %cI"], timeout=10)
+    return files, (h.strip() if rc == 0 else None)
+
+
+def _rr_split(files):
+    manifests, ledger, packs = {}, {}, {}
+    for n, text in files.items():
+        try:
+            if n.startswith("manifest/"):
+                doc = json.loads(text)
+                if isinstance(doc, list):
+                    manifests[n[9:-5]] = doc
+            elif n.startswith("ledger/"):
+                ledger[n[7:-5]] = json.loads(text)
+            else:
+                packs[n.split("/")[1]] = text
+        except ValueError:
+            continue
+    return manifests, ledger, packs
+
+
+def d_research_roots():
+    pass
+    def build():
+        git_dir = nas("git-mirror", "conuco-sources.git")
+        if not os.path.isdir(git_dir):
+            return {"ok": False, "state": "nodata", "note": "The sources record is not on the NAS yet."}
+        files, head = _rr_read_mirror(git_dir)
+        manifests, ledger, packs = _rr_split(files)
+        try:
+            brief = d_brain_rd()
+        except Exception:
+            brief = None
+        return research_roots_model(manifests, ledger, packs, brief, head)
+    return cached_warm("research_roots", 1800, build, stale=7200)
+
+
 BI_CLASS_RE = re.compile(r"^\|\s*\[(\d{3})\]\([^)]*\)\s*\|\s*([^|]+?)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|")
 BI_DIV_RE = re.compile(r"^\|\s*\[(\d{3})\]\([^)]*\)\s*\|\s*([^|]+?)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*([^|]*?)\s*\|")
 
 
-def _bi_lines(path, limit=200):
+def _bi_lines(path, limit=200, newest=False, with_time=False):
     pass
+
+
+
+
     try:
+        text, written_at = _bi_read(path, 100000, newest)
         out = []
-        for ln in read_text(path, 100000).splitlines():
+        for ln in text.splitlines():
             ln = ln.strip()
-            if not ln or ln.startswith("#") or ln.startswith("---"):
+            if not _bi_shown(ln):
                 continue
             out.append(re.sub(r"^[-*]\s+", "", ln)[:300])
-        return out[:limit]
+        got = list(reversed(out[-limit:])) if newest else out[:limit]
+        return (got, written_at) if with_time else got
     except Exception:
-        return None
+        return (None, None) if with_time else None
+
+
+def _bi_shown(ln):
+    pass
+
+    return bool(ln) and not ln.startswith("#") and not ln.startswith("---") and "\ufffd" not in ln
+
+
+def _bi_read(path, max_bytes, tail):
+    pass
+
+
+
+
+    with open(path, "rb") as f:
+        st = os.fstat(f.fileno())
+        size = st.st_size
+        if not tail:
+            text = f.read(min(size, max_bytes)).decode("utf-8", errors="replace")
+        else:
+            for window in (max_bytes, 10 * max_bytes):
+                start = max(0, size - window - 1)
+                f.seek(start)
+                data = f.read(size - start)
+                if start > 0:
+                    data = data.partition(b"\n")[2]
+                text = data.decode("utf-8", errors="replace")
+                if start == 0 or any(_bi_shown(ln.strip()) for ln in text.splitlines()):
+                    break
+    written_at = datetime.datetime.fromtimestamp(st.st_mtime, datetime.timezone.utc).isoformat(timespec="seconds")
+    return text, written_at
 
 
 def d_brain_index():
@@ -2412,9 +3238,11 @@ def d_brain_index():
             paths = read_json(os.path.join(nas, "cards", "paths.json"))
         except Exception:
             pass
+        today, today_at = _bi_lines(os.path.join(nas, "today.md"), 20, newest=True, with_time=True)
+        gaps, gaps_at = _bi_lines(os.path.join(nas, "gaps.md"), with_time=True)
         return {"ok": True, "generation": os.path.basename(cur["current"]), "published_at": cur.get("published_at"),
                 "version": cur.get("version"), "classes": classes, "items": items, "cards": cards,
-                "today": _bi_lines(os.path.join(nas, "today.md"), 20), "gaps": _bi_lines(os.path.join(nas, "gaps.md")),
+                "today": today, "gaps": gaps, "today_at": today_at, "gaps_at": gaps_at,
                 "paths": paths if isinstance(paths, list) else None}
     return cached_warm("brain_index", 300, build)
 
@@ -2829,6 +3657,97 @@ def d_metrics():
 
 
 
+CONTAINER_CPU_WARN = 0.5
+CONTAINER_MEM_WARN = 0.25
+CONTAINER_RANGE_S, CONTAINER_STEP_S = 3 * 3600, 300
+
+
+def _prom_vec(result):
+    pass
+    out = {}
+    for r in result or []:
+        try:
+            name = str((r.get("metric") or {}).get("name") or "")[:80]
+            v = r.get("value") or (r.get("values") or [[0, None]])[-1]
+            if name:
+                out[name] = float(v[1])
+        except (TypeError, ValueError, IndexError, AttributeError):
+            continue
+    return out
+
+
+def containers_summary(cpu, mem, mem_total, cpu_hist=None, mem_hist=None, top=3, series=5):
+    pass
+
+    names = sorted(set(cpu) | set(mem), key=lambda n: (-(cpu.get(n) or 0), -(mem.get(n) or 0), n))
+    rows = [{"name": n, "cpu": round(cpu.get(n) or 0, 4), "mem_bytes": int(mem.get(n) or 0),
+             "mem_share": round((mem.get(n) or 0) / mem_total, 4) if mem_total else None} for n in names]
+    for r in rows:
+        r["over"] = bool(r["cpu"] >= CONTAINER_CPU_WARN or (r["mem_share"] or 0) >= CONTAINER_MEM_WARN)
+    shown = [r["name"] for r in rows[:top]] + [r["name"] for r in rows[top:] if r["over"]]
+
+    def hist(h, key):
+        if not h:
+            return []
+        keep = [r["name"] for r in sorted(rows, key=lambda r: -r[key])[:series]]
+        ts = sorted({t for pts in h.values() for t, _ in pts})
+        out = []
+        for n in keep + ["other"]:
+            src = [h.get(n) or []] if n != "other" else [v for k, v in h.items() if k not in keep]
+            byt = {}
+            for pts in src:
+                for t, v in pts:
+                    byt[t] = byt.get(t, 0.0) + v
+            if n != "other" or byt:
+                out.append({"name": n, "points": [[t, round(byt.get(t, 0.0), 4)] for t in ts]})
+        return out
+    return {"rows": rows, "shown": shown, "over": [r["name"] for r in rows if r["over"]],
+            "cpu_hist": hist(cpu_hist, "cpu"), "mem_hist": hist(mem_hist, "mem_bytes"),
+            "thresholds": {"cpu_cores": CONTAINER_CPU_WARN, "mem_share": CONTAINER_MEM_WARN}}
+
+
+def d_containers():
+    def build():
+        prom = GRAFANA["prom"]
+        q = lambda e: _http_json(prom + "/api/v1/query?query=" + quote(e))
+        end = int(time.time())
+        qr = lambda e: _http_json(prom + "/api/v1/query_range?query=" + quote(e) +
+                                  "&start=%d&end=%d&step=%d" % (end - CONTAINER_RANGE_S, end, CONTAINER_STEP_S))
+        cpu_e = 'sum by (name) (rate(container_cpu_usage_seconds_total{name!=""}[5m]))'
+        mem_e = 'sum by (name) (container_memory_working_set_bytes{name!=""})'
+        try:
+            cpu = _prom_vec((q(cpu_e).get("data") or {}).get("result"))
+            mem = _prom_vec((q(mem_e).get("data") or {}).get("result"))
+            vals = []
+            for r in (q("machine_memory_bytes").get("data") or {}).get("result") or []:
+                try:
+                    vals.append(float((r.get("value") or [0, None])[1]))
+                except (TypeError, ValueError, IndexError, AttributeError):
+                    continue
+            tot = max(vals) if vals else None
+        except Exception as error:
+            return {"state": "grey", "detail": "Prometheus is not answering (%s)" % type(error).__name__, "rows": [], "shown": [], "over": [],
+                    "at": iso()}
+
+        def hist(e):
+            try:
+                res = (qr(e).get("data") or {}).get("result") or []
+            except Exception:
+                return {}
+            return {str((r.get("metric") or {}).get("name") or "")[:80]: [[int(float(t)), float(v)] for t, v in r.get("values") or []]
+                    for r in res if (r.get("metric") or {}).get("name")}
+        out = containers_summary(cpu, mem, tot, hist(cpu_e))
+        out.update({"state": "amber" if out["over"] else "green", "at": iso(), "mem_total_bytes": int(tot or 0),
+                    "detail": "%d containers, %d over a threshold" % (len(out["rows"]), len(out["over"])),
+                    "note": "Container VM (Colima) on the home server, from cAdvisor through Prometheus. CPU in cores, 5-minute average."})
+        return out
+    return cached("containers", 30, build)
+
+
+
+
+
+
 OPEN_STATUSES = ("ready", "working", "verifying", "blocked", "awaiting approval")
 
 
@@ -3049,6 +3968,176 @@ def _feed_json(path, key):
     return d, _aware(parse_ts(d.get(key))) if d.get(key) else None
 
 
+RED_IF_OLD = ("heartbeat", "localq")
+
+
+def local_queue_settle(t, d, ts, path, now=None):
+    pass
+
+
+
+
+
+
+    now = _aware(now or _now_utc())
+    t["max_age_s"] = STATUS_MAX_AGE_S
+    models = d.get("models") if isinstance(d, dict) else None
+    if not isinstance(models, dict) or not models:
+        return _settle(t, None, "neutral", ts, path, "No data: the heartbeat has no models block")
+    def whole(x):
+        return isinstance(x, int) and not isinstance(x, bool) and x >= 0
+    failed, parts = 0, []
+    for name in sorted(models):
+        m = models[name]
+        if not (isinstance(m, dict) and whole(m.get("failed_60m")) and whole(m.get("done_60m"))):
+            return _settle(t, None, "neutral", ts, path, "No data: %s has no valid done/failed counts" % str(name)[:40])
+        failed += m["failed_60m"]
+        parts.append("%s %d done / %d failed (idle %s min)" % (name, m["done_60m"], m["failed_60m"], m.get("idle_min", "?")))
+    alert = d.get("alert") or d.get("model_alert") or d.get("recovery_request")
+    colour = "red" if alert else ("amber" if failed else "green")
+    note = ("alert: %s; " % str(alert)[:120] if alert else "") + "; ".join(parts)
+    ts = _aware(ts)
+    limit = STATUS_MAX_AGE_S
+    due = _aware(parse_ts(d.get("next_due_at"))) if d.get("next_due_at") else None
+    if ts is not None and due is not None:
+        limit = max(0.0, min((due - ts).total_seconds() + 900, 2 * 3600.0))
+    t["max_age_s"] = limit
+    _settle(t, failed, colour, ts, path, note[:300])
+    if ts is not None:
+        t["expires_at"] = (ts + datetime.timedelta(seconds=limit)).isoformat(timespec="milliseconds")
+    if ts is not None and t["value"] is not None:
+        age = max(0.0, (now - ts).total_seconds())
+        t["age_s"] = int(age)
+        t["state"], t["colour"] = ("live", colour) if age <= limit else ("stale", "neutral")
+    return t
+
+
+
+
+
+SCORE_DAY_TZ = "America/New_York"
+
+
+def _et_day(ts):
+    from zoneinfo import ZoneInfo
+    return _aware(ts).astimezone(ZoneInfo(SCORE_DAY_TZ)).date()
+
+
+def score_closed(index_doc, day):
+    pass
+
+    if not isinstance(index_doc, dict) or not isinstance(index_doc.get("cards"), list):
+        return None
+    ids = []
+    for row in index_doc["cards"]:
+        if not isinstance(row, dict) or str(row.get("status", "")).lower() not in ("complete", "retired"):
+            continue
+        ts = parse_ts(row.get("last_edited_time")) if row.get("last_edited_time") else None
+        if ts is not None and _et_day(ts) == day:
+            ids.append(str(row.get("id", "?")))
+    return len(ids), ids
+
+
+def score_filed(receipts, day):
+    pass
+
+    n = 0
+    for started, doc in receipts:
+        if started is None or _et_day(started) != day or not isinstance(doc, dict):
+            continue
+        for c in doc.get("candidates") or []:
+            if isinstance(c, dict) and c.get("outcome") == "merged" and str(c.get("path", "")).startswith("_staging/vendor/"):
+                n += 1
+    return n
+
+
+def score_idle(hb_doc):
+    pass
+
+    models = hb_doc.get("models") if isinstance(hb_doc, dict) else None
+    if not isinstance(models, dict) or not models:
+        return None
+    total, parts = 0, []
+    for name in sorted(models):
+        v = (models[name] or {}).get("idle_min") if isinstance(models[name], dict) else None
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            return None
+        total += v
+        parts.append("%s idle %.1f h" % (name, v / 60.0))
+    return round(total / 60.0, 1), parts
+
+
+def score_failed(job_docs, merge_doc):
+    pass
+
+    bad = []
+    for doc in job_docs:
+        if isinstance(doc, dict) and doc.get("state") not in (None, "OK"):
+            bad.append(str(doc.get("label", "?")).replace("com.conuco.", ""))
+    if isinstance(merge_doc, dict) and merge_doc.get("state") not in (None, "OK"):
+        bad.append("brain-merge")
+    return len(bad), bad
+
+
+def score_tiles(add, now=None):
+    now = _aware(now or _now_utc())
+    day = _et_day(now)
+
+    def closed(t):
+        path = nas("board", "export", "index.json")
+        t["feed"] = path
+        d, ts = _feed_json(path, "generation_at")
+        r = score_closed(d, day)
+        if r is None:
+            return _settle(t, None, "neutral", ts, path, "No data: the board export index is not readable")
+        _settle(t, r[0], "green", ts, path, ", ".join(r[1][:20]) or "none yet today")
+    add(_tile("score-closed", "overview", "Cards closed today", "cards", "#cards"), closed)
+
+    def filed(t):
+        folder = nas("receipts")
+        t["feed"] = folder
+        stamp = now.strftime("%Y%m%d")
+        prev = (now - datetime.timedelta(days=1)).strftime("%Y%m%d")
+        rows = []
+        for name in sorted(os.listdir(folder)):
+            if (name.startswith(stamp) or name.startswith(prev)) and name.endswith("-merge.json"):
+                doc = read_json(os.path.join(folder, name))
+                started = parse_ts(doc.get("started_utc")) if isinstance(doc, dict) and doc.get("started_utc") else None
+                rows.append((started, doc))
+        _settle(t, score_filed(rows, day), "green", now, folder, "%d merge runs read" % len(rows))
+    add(_tile("score-filed", "overview", "Knowledge cards filed today", "cards", "#brain"), filed)
+
+    def idle(t):
+        path = nas("status", "local-queue-heartbeat.json")
+        t["feed"] = path
+        d, ts = _feed_json(path, "at")
+        r = score_idle(d)
+        if r is None:
+            return _settle(t, None, "neutral", ts, path, "No data: the heartbeat has no valid idle minutes")
+        t["max_age_s"] = 2 * 3600
+        _settle(t, r[0], "amber" if r[0] >= 2 else "green", ts, path, "; ".join(r[1]))
+        if ts is not None and t["value"] is not None:
+            age = max(0.0, (now - _aware(ts)).total_seconds())
+            colour = "amber" if r[0] >= 2 else "green"
+            t["state"], t["colour"] = (("live", colour) if age <= 2 * 3600 else ("stale", "neutral"))
+            t["expires_at"] = (_aware(ts) + datetime.timedelta(seconds=2 * 3600)).isoformat(timespec="milliseconds")
+    add(_tile("score-idle", "overview", "Idle model hours", "hours now", "#status"), idle)
+
+    def failed(t):
+        folder = nas("status", "jobs")
+        t["feed"] = folder
+        docs = []
+        if os.path.isdir(folder):
+            for name in sorted(os.listdir(folder)):
+                if name.endswith(".json") and name.startswith("com.conuco."):
+                    docs.append(read_json(os.path.join(folder, name)))
+        merge = read_json(nas("status", "brain-merge.json")) if os.path.isfile(nas("status", "brain-merge.json")) else None
+        n, labels = score_failed(docs, merge)
+        _settle(t, n, "red" if n else "green", now, folder,
+                ", ".join(labels) or "%d guarded jobs reporting, none failed" % len(docs))
+    add(_tile("score-failed", "overview", "Failed jobs", "jobs", "#jobs", "errors"), failed)
+
+
 def status_tiles():
     tiles = []
 
@@ -3059,7 +4148,7 @@ def status_tiles():
             _settle(t, None, "neutral", None, t.get("feed") or "", "No data: the feed file is missing")
         except Exception as error:
             _settle(t, None, "neutral", None, t.get("feed") or "", "No data: " + type(error).__name__ + ": " + str(error)[:100])
-        if t["id"] == "heartbeat" and t["state"] != "live":
+        if t["id"] in RED_IF_OLD and t["state"] != "live":
             t["colour"] = "red"
         tiles.append(t)
 
@@ -3122,6 +4211,16 @@ def status_tiles():
         if t["state"] == "live" and t["age_s"] is not None and t["age_s"] > limit:
             t["state"], t["colour"] = "stale", "neutral"
     guard(_tile("recovery", "overview", "Outage recovery", "needs", "#status"), recovery)
+
+    def local_queue(t):
+        path = nas("status", "local-queue-heartbeat.json")
+        t["feed"] = path
+        d, ts = _feed_json(path, "at")
+        local_queue_settle(t, d, ts, path)
+    if LOCAL_MODELS:
+        guard(_tile("localq", "areas", "Local model queue", "failed calls 60 min", "#status"), local_queue)
+
+    score_tiles(guard)
 
 
     def pipes(t):
@@ -3257,7 +4356,7 @@ def d_status():
             trend_note = "trend lines need Prometheus (" + type(error).__name__ + ")"
         worst = "green"
         for t in tiles:
-            c = t["colour"] if t["state"] == "live" else ("red" if t["id"] == "heartbeat" else "amber")
+            c = t["colour"] if t["state"] == "live" else ("red" if t["id"] in RED_IF_OLD else "amber")
             if c == "red" or (c == "amber" and worst == "green"):
                 worst = c
         return {"at": _now_utc().isoformat(timespec="seconds"), "max_age_s": STATUS_MAX_AGE_S, "trend_window_s": TREND_WINDOW_S, "overall": worst,
@@ -3274,7 +4373,7 @@ def strip_state_of(tile):
     if not isinstance(tile, dict):
         return "grey"
     if tile.get("state") != "live":
-        return "red" if tile.get("id") == "heartbeat" else "grey"
+        return "red" if tile.get("id") in RED_IF_OLD else "grey"
     c = tile.get("colour")
     if c in ("red", "amber", "green"):
         return c
@@ -3377,6 +4476,19 @@ def _count_files(root, limit=20000):
     return n, newest
 
 
+def alpha_index_state(path=None):
+    pass
+
+    path = path or os.path.join(CFG["alpha_index"], "index.sqlite")
+    db = sqlite3.connect("file:" + quote(path) + "?mode=ro", uri=True, timeout=2)
+    try:
+        n = db.execute("SELECT COALESCE(SUM(chunks), 0) FROM files").fetchone()[0]
+        row = db.execute("SELECT v FROM meta WHERE k='built_at'").fetchone()
+        return int(n), (re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", row[0]) if row and row[0] else None)
+    finally:
+        db.close()
+
+
 def _board_layers():
     out = []
     def layer(lid, name, fn):
@@ -3400,8 +4512,8 @@ def _board_layers():
         at = datetime.datetime.fromtimestamp(newest, datetime.timezone.utc).isoformat(timespec="seconds") if newest else None
         return n, "files", at
     def alpha():
-        p = os.path.join(CFG["beta"], "index", "index-meta.json")
-        return int(read_json(p).get("n", 0)), "chunks", _mtime_iso(p)
+        n, at = alpha_index_state()
+        return n, "chunks", at
     layer("board", "Board export", board)
     layer("brain", "Brain library", brain)
     layer("sources", "Conuco Sources", sources)
@@ -3497,8 +4609,9 @@ def d_brain_board():
                 out[key] = {"state": "nodata", "note": type(error).__name__ + ": " + str(error)[:120]}
         try:
             bi = d_brain_index()
-            out["today"] = {"lines": bi.get("today"), "at": bi.get("published_at")}
-            out["gaps"] = {"lines": bi.get("gaps"), "at": bi.get("published_at")}
+
+            out["today"] = {"lines": bi.get("today"), "at": bi.get("today_at"), "index_at": bi.get("published_at")}
+            out["gaps"] = {"lines": bi.get("gaps"), "at": bi.get("gaps_at"), "index_at": bi.get("published_at")}
         except Exception as error:
             out["today"] = out["gaps"] = {"state": "nodata", "note": type(error).__name__}
         return out
@@ -3605,14 +4718,14 @@ def intake_secret(body):
 DATA = {
     "brain_board": d_brain_board, "brain_activity": d_brain_activity,
     "status": d_status,
-    "metrics": d_metrics,
+    "metrics": d_metrics, "containers": d_containers,
     "freeze": d_freeze, "board_meta": d_board_meta, "lanes": d_lanes, "tree": d_tree, "queue": d_queue,
     "register": d_register, "jobs": d_jobs, "hardware": d_hardware, "release": d_release,
     "training": d_training, "ollama": d_ollama, "launcher": d_launcher, "brief": d_brief,
-    "decisions": d_decisions, "status_mini": d_status_mini, "cards": d_cards, "roster": d_roster,
+    "decisions": d_decisions, "status_mini": d_status_mini, "cards": d_cards, "roster": d_roster, "dispositions": d_dispositions,
     "usage": d_usage, "lessons": d_lessons, "lessons_queue": d_lessons_queue, "adoption": d_adoption, "suggestions": d_suggestions,
     "incidents": d_incidents, "outsites": d_outsites, "holdings": d_holdings, "graph": d_graph, "knowledge": d_knowledge, "brain_graph": d_brain_graph, "brain_canopy": d_brain_canopy,
-    "brain": d_brain, "brain_rd": d_brain_rd, "brain_index": d_brain_index, "brain_index_summary": d_brain_index_summary, "console": d_console,
+    "brain": d_brain, "brain_rd": d_brain_rd, "brain_today": d_brain_today, "research_roots": d_research_roots, "brain_index": d_brain_index, "brain_index_summary": d_brain_index_summary, "console": d_console,
     "intake": d_intake,
     "shares": d_shares, "home_strip": d_home_strip,
 }
@@ -3689,6 +4802,10 @@ def d_site():
     v = _sites().public_view(SITE, commit=build_commit())
     v["brand"] = brand()
     v["version"] = VERSION
+
+
+
+    v["light_tree"] = not overlay_has_logo() and EDITION != "tester" and v["brand"].get("name") == "CONUCO"
     v["layout"] = CFG["layout"]
     v["local_models"] = LOCAL_MODELS
     if not LOCAL_MODELS:
@@ -3733,7 +4850,7 @@ def d_handoffs():
     return {"site": SITE["id"], "counts": SITE["role"] == "prod", "connections": cfg.get("connections", []),
             "shadow": b.shadow_view(CFG["bridge"], SITE["id"], cfg, admin=False),
             "inbox": "~/conuco/bridge/inbox/%s" % SITE["id"], "upscale": b.upscale_summary(CFG["bridge"]),
-            "send": b.send_target(cfg)}
+            "send": b.send_target(cfg), "model_check": b.model_check(cfg, CFG["bridge"])}
 
 
 def d_upscale():
@@ -4013,7 +5130,7 @@ def d_killswitch():
         pass
     return {"state": _kill_read(), "freeze": d_freeze(), "jobs": jobs,
             "stops": ["every runner action except ping, read_log and launchd_status (pushes, installs, commits, job starts)",
-                      "every home server launchd job the runner manages, at its guard", "the NAS flag board/KILL.json for bots and tasks that read it"],
+                      "every home server launchd job run runner manages, at its guard", "the NAS flag board/KILL.json for bots or tasks that read it"],
             "by_hand": {"bots_and_email": "Pause any bots or mail senders you run with their own controls; this switch only reaches jobs on this machine.",
                         "cloud_tasks": KILL_CLOUD_TASKS if EDITION == "owner" else [],
                         "cloud_note": ("Cloud scheduled tasks live in the Claude app (Scheduled); switch them off there."
@@ -4264,7 +5381,11 @@ def approve(body):
             with open(qpath, "a", encoding="utf-8") as f:
                 f.write("\n- (%s) " % item_id + line[2:] + "\n")
             mode = "appended"
-        journal_id = "none"
+        journal_id, journal_note = "none", ""
+        try:
+            journal_flush_pending(nas("journal", "writes.jsonl"))
+        except OSError as error:
+            journal_note = "Board journal problem: %s" % str(error)[:200]
         cards = items[item_id]["cards"]
         page_id = ""
         card = ""
@@ -4273,26 +5394,217 @@ def approve(body):
                 d = read_json(nas("board", "export", "cards", c + ".json"))
             except Exception:
                 continue
-            if PAGE_ID_RE.match(d.get("page_id", "")):
+            pid = d.get("page_id") if isinstance(d, dict) else None
+            if isinstance(pid, str) and PAGE_ID_RE.match(pid):
                 page_id, card = d["page_id"], c
                 break
         if card:
             rec = {"id": card, "page_id": page_id, "field": "Handoff", "op": "append",
                    "value": "%s Owner (home server dashboard) on QUEUE %s: %s \"%s\"%s" % (
                        stamp, item_id, decision.upper(), words, (' Reason: "%s"' % reason) if reason else ""),
-                   "author": "Owner via home server dashboard",
-                   "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+                   "author": "Owner via dashboard",
+                   "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                   "nonce": hashlib.sha256(os.urandom(16)).hexdigest()[:32]}
             jpath = nas("journal", "writes.jsonl")
             payload = (json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8")
-            fd = os.open(jpath, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
             try:
-                os.write(fd, payload)
-            finally:
-                os.close(fd)
-            journal_id = card
+                written = journal_append_locked(jpath, payload)
+            except OSError as error:
+                written = False
+                journal_note = "Board journal problem: %s" % str(error)[:200]
+            if written:
+                journal_id = card
+            else:
+                try:
+                    journal_keep_pending(payload, jpath)
+                    journal_id = "pending"
+                except OSError as error:
+                    journal_id = "failed"
+                    journal_note = "The board line could not be written or kept (%s); add it to the card by hand." % (
+                        type(error).__name__)
     with _CACHE_LOCK:
         _CACHE.clear()
-    return {"queue_line": line, "journal": journal_id, "queue": mode}
+    note = journal_note
+    if journal_id == "pending":
+        note = ("The decision is saved. The board line is kept and will be written on the next decision. " + note).strip()
+    return {"queue_line": line, "journal": journal_id, "queue": mode, "note": note}
+
+
+
+
+JOURNAL_LOCK = os.path.expanduser("~/Library/Application Support/conuco/journal-append.lock")
+
+
+class JournalTorn(OSError):
+    pass
+
+
+def _take_journal_lock(lock_path, wait_s):
+    pass
+
+    os.makedirs(os.path.dirname(lock_path), mode=0o700, exist_ok=True)
+    lfd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    end = time.monotonic() + wait_s
+    try:
+        while True:
+            try:
+                fcntl.flock(lfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return lfd
+            except BlockingIOError:
+                left = end - time.monotonic()
+                if left > 0:
+                    time.sleep(min(0.05, left))
+                if time.monotonic() >= end:
+                    os.close(lfd)
+                    return None
+    except BaseException:
+        try:
+            os.close(lfd)
+        except OSError:
+            pass
+        raise
+
+
+def _append_whole(jpath, payload):
+    pass
+
+    fd = os.open(jpath, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        start = os.fstat(fd).st_size
+        if start and os.pread(fd, 1, start - 1) != b"\n":
+            raise OSError(errno.EIO, "journal ends mid-line; nothing appended (board_sync must heal it first)")
+        try:
+            view = memoryview(payload)
+            while view:
+                n = os.write(fd, view)
+                if n <= 0:
+                    raise OSError(errno.EIO, "journal write made no progress")
+                view = view[n:]
+            os.fsync(fd)
+        except BaseException as error:
+            try:
+                os.ftruncate(fd, start)
+                os.fsync(fd)
+            except OSError as cut:
+                raise JournalTorn(errno.EIO, "journal write failed and the cut-back failed too (%s); the journal may end "
+                              "mid-line and every writer will refuse it until it is healed" % type(cut).__name__) from error
+            raise
+    finally:
+        os.close(fd)
+
+
+def journal_pending_dir(lock_path=None, jpath=None):
+    pass
+
+    base = os.path.join(os.path.dirname(lock_path or JOURNAL_LOCK), "journal-pending")
+    if jpath is None:
+        return base
+    return os.path.join(base, hashlib.sha256(os.path.realpath(jpath).encode("utf-8")).hexdigest()[:16])
+
+
+def journal_append_locked(jpath, payload, lock_path=None, wait_s=10.0):
+    pass
+
+    lock_path = lock_path or JOURNAL_LOCK
+    lfd = _take_journal_lock(lock_path, wait_s)
+    if lfd is None:
+        return False
+    try:
+        _append_whole(jpath, payload)
+        return True
+    finally:
+        os.close(lfd)
+
+
+def _fsync_dir(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def journal_keep_pending(payload, jpath, lock_path=None):
+    pass
+
+    d = journal_pending_dir(lock_path, jpath)
+    if not os.path.isdir(d):
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        _fsync_dir(os.path.dirname(d))
+        _fsync_dir(os.path.dirname(os.path.dirname(d)))
+    name = hashlib.sha256(payload).hexdigest() + ".jsonl"
+    fd, tmp = tempfile.mkstemp(prefix="." + name + ".", suffix=".tmp", dir=d)
+    try:
+        try:
+            view = memoryview(payload)
+            while view:
+                n = os.write(fd, view)
+                if n <= 0:
+                    raise OSError(errno.EIO, "pending write made no progress")
+                view = view[n:]
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(tmp, os.path.join(d, name))
+        _fsync_dir(d)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def journal_flush_pending(jpath, lock_path=None, wait_s=10.0):
+    pass
+
+    lock_path = lock_path or JOURNAL_LOCK
+    d = journal_pending_dir(lock_path, jpath)
+    try:
+        names = sorted(n for n in os.listdir(d) if n.endswith(".jsonl") and not n.startswith("."))
+    except FileNotFoundError:
+        return 0
+    if not names:
+        return 0
+    lfd = _take_journal_lock(lock_path, wait_s)
+    if lfd is None:
+        return len(names)
+    left = 0
+    try:
+        try:
+            with open(jpath, "rb") as f:
+                body = f.read()
+            have = set(body[:body.rfind(b"\n") + 1].splitlines())
+        except FileNotFoundError:
+            have = set()
+        for n in names:
+            p = os.path.join(d, n)
+            try:
+                with open(p, "rb") as f:
+                    line = f.read()
+                if not (line.endswith(b"\n") and line.count(b"\n") == 1
+                        and n == hashlib.sha256(line).hexdigest() + ".jsonl"):
+                    left += 1
+                    continue
+                if line.rstrip(b"\n") not in have:
+                    _append_whole(jpath, line)
+                    have.add(line.rstrip(b"\n"))
+
+
+                jfd = os.open(jpath, os.O_RDONLY | os.O_NOFOLLOW)
+                try:
+                    os.fsync(jfd)
+                finally:
+                    os.close(jfd)
+                _fsync_dir(os.path.dirname(jpath))
+                os.unlink(p)
+            except JournalTorn:
+                raise
+            except OSError:
+                left += 1
+    finally:
+        os.close(lfd)
+    return left
 
 
 def launch(body):
@@ -4418,6 +5730,12 @@ def widget_root(rel):
     return widgets_dir()
 
 
+def overlay_has_logo():
+    pass
+    return bool(OVERLAY) and any(os.path.isfile(os.path.join(OVERLAY, "static", n)) and _overlay_exact(os.path.join(OVERLAY, "static", n))
+                                 for n in OVERLAY_STATIC if n != "tokens.css")
+
+
 def static_root(rel):
     pass
     if OVERLAY and rel in OVERLAY_STATIC and os.path.isfile(os.path.join(OVERLAY, "static", rel)) and \
@@ -4468,7 +5786,7 @@ def layout(name):
 
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml",
-         ".png": "image/png"}
+         ".png": "image/png", ".webp": "image/webp", ".webmanifest": "application/manifest+json"}
 
 
 CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
@@ -4477,7 +5795,8 @@ CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data
 
 
 
-CONSOLE_GET = re.compile(r"^(status|models|skills|convs|convs/\d+|tasks|activity|activity/\d+)$")
+
+CONSOLE_GET = re.compile(r"^(status|models|skills|convs|convs/\d+|tasks|activity|activity/\d+|logo/[A-Za-z0-9._-]{1,60})$")
 CONSOLE_POST = re.compile(r"^(convs|chat|tasks|tasks/\d+/(cancel|rerun))$")
 CONSOLE_DELETE = re.compile(r"^(convs|tasks)/\d+$")
 CONSOLE_MAX_BODY = 256 * 1024
@@ -4672,6 +5991,53 @@ _bugreport = _mod("conuco_bugreport", "bugreport.py")
 
 GATE = (_auth.Gate(_auth.Store(), _auth.Sessions(), lambda ip: local_client(ip), single=(EDITION == "tester"))
         if _auth.enabled(EDITION) else None)
+
+
+
+
+
+MOBILE_GATE = _auth.Gate(_auth.Store(os.path.join(MOBILE_HOME, "accounts.json")), _auth.Sessions(), lambda ip: False,
+                         secure=True)
+
+_MOBILE_FULL = {"key": None, "full": False, "lock": threading.Lock()}
+
+
+def mobile_full():
+    pass
+
+
+
+    path = MOBILE_GATE.store.path
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except OSError:
+        key, full = None, False
+    else:
+        try:
+            st = os.fstat(fd)
+            key = (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_mode, st.st_uid)
+            if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077 or st.st_size > 1024 * 1024:
+                full = False
+            elif key == _MOBILE_FULL["key"]:
+                return _MOBILE_FULL["full"]
+            else:
+                with os.fdopen(os.dup(fd), "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                full = isinstance(data, dict) and isinstance(data.get("accounts"), dict) and bool(data["accounts"])
+        except Exception:
+            key, full = None, False
+        finally:
+            os.close(fd)
+    with _MOBILE_FULL["lock"]:
+        prev = _MOBILE_FULL["key"]
+        if key is None or prev is None or key[:2] != prev[:2]:
+            MOBILE_GATE.sessions = _auth.Sessions()
+        _MOBILE_FULL["key"], _MOBILE_FULL["full"] = key, full
+    return full
+
+
+MOBILE_OPEN = frozenset(("/manifest.webmanifest", "/sw.js", "/static/icon-192.png", "/static/icon-512.png",
+                         "/static/icon-maskable-512.png", "/static/apple-touch-icon.png", "/static/app.css", "/static/design.css"))
 FEED_STATE = {}
 
 
@@ -4685,13 +6051,18 @@ def latest_known_version():
         return None
 
 
+BUG_KNOWN_SITES = ("admin", "dev", "preprod", "prod")
+
+
 def bug_report(body):
     note = body.get("note") if isinstance(body.get("note"), str) else ""
     log = os.environ.get("CONUCO_ERROR_LOG") or os.path.expanduser("~/Library/Logs/conuco/dashboard.err.log")
     if not os.path.isfile(log):
         log = os.path.expanduser("~/.conuco/logs/dashboard.err.log")
     info = {"version": VERSION, "edition": EDITION, "site": SITE["id"], "commit": build_commit()}
-    out = _bugreport.build(info, dict(FEED_STATE), log, note, latest_known_version())
+
+    out = _bugreport.build(info, dict(FEED_STATE), log, note, latest_known_version(),
+                           known_feeds=tuple(DATA), known_sites=BUG_KNOWN_SITES)
     repo = os.environ.get("CONUCO_BUG_REPO") or BUG_REPO
     if EDITION == "tester" and BUG_REPO_RE.match(repo):
         out["issue_new"] = "https://github.com/%s/issues/new" % repo
@@ -4748,17 +6119,36 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").split(":")[0]
         return host in ("127.0.0.1", "localhost")
 
+    REMOTE_WRITES = frozenset()
+
+    def local_ok(self):
+        pass
+
+        return local_client(self.client_address[0])
+
     def origin_ok(self):
         pass
         origin = self.headers.get("Origin")
         if not origin:
             return True
-        u = urlparse(origin)
         try:
+            u = urlparse(origin)
             port = u.port or (443 if u.scheme == "https" else 80)
         except ValueError:
             return False
-        return u.hostname in ("127.0.0.1", "localhost") and port == self.server.server_address[1]
+
+
+
+
+        if u.hostname not in ("127.0.0.1", "localhost"):
+            return False
+        if port == self.server.server_address[1]:
+            return True
+        authority = "%s:%d" % (u.hostname, FRONTDOOR_PORT)
+        return (bool(FRONTDOOR_PORT) and port == FRONTDOOR_PORT and type(self) is Handler
+                and self.client_address[0] in ("127.0.0.1", "::1")
+                and origin == "http://" + authority
+                and self.headers.get_all("Host") == [authority])
 
     def csp(self):
         pass
@@ -4778,7 +6168,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
         if not LOCAL_MODELS:
             return self.send(404, {"ok": False, "error": "local models are off on this dashboard"})
-        if not local_client(self.client_address[0]):
+        if not self.local_ok():
             return self.send(403, {"ok": False, "error": "console relay is local only"})
         u = urlparse(self.path)
         rest = u.path[len("/api/console/"):].rstrip("/")
@@ -4873,6 +6263,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, metrics_text(), "text/plain; version=0.0.4; charset=utf-8")
         if not self.host_ok():
             return self.send(403, {"ok": False, "error": "host"})
+        if path == "/api/frontdoor/allow" and FRONTDOOR_PORT and type(self) is Handler \
+                and self.client_address[0] in ("127.0.0.1", "::1"):
+
+
+            target = (parse_qs(urlparse(self.path).query).get("path") or [""])[0]
+            if not re.fullmatch(r"/api/data/[a-z_]{1,40}", target):
+                return self.send(400, {"ok": False, "error": "path"})
+            if self.auth_gate("GET", target):
+                return None
+            self.send_response(204)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return None
         if self.auth_gate("GET", path):
             return None
         if path == "/api/auth/accounts":
@@ -4881,6 +6284,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.console_relay("GET")
         if path in ("/", "/index.html"):
             return self.file(os.path.join(HERE, "static"), "index.html")
+        if path == "/manifest.webmanifest":
+            return self.file(static_root("manifest.webmanifest"), "manifest.webmanifest")
+        if path == "/sw.js":
+            return self.file(os.path.join(HERE, "static"), "sw.js")
         if path.startswith("/static/"):
             return self.file(static_root(path[len("/static/"):]), path[len("/static/"):])
         if path.startswith("/widgets/"):
@@ -4961,7 +6368,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/launch":
                 return self.send(200, dict(ok=True, **launch(body)))
             if path in ("/api/intake/save", "/api/intake/check", "/api/intake/keyref"):
-                if not local_client(self.client_address[0]):
+                if not self.local_ok():
                     return self.send(403, {"ok": False, "error": "the Setup form writes only on this machine"})
                 fn = {"/api/intake/save": intake_save, "/api/intake/check": intake_check,
                       "/api/intake/keyref": intake_secret}[path]
@@ -4969,7 +6376,7 @@ class Handler(BaseHTTPRequestHandler):
             if path in SITE_WRITES:
                 if not LOCAL_MODELS and path in LOCAL_MODEL_WRITES:
                     return self.send(404, {"ok": False, "error": "local models are off on this dashboard"})
-                if not local_client(self.client_address[0]):
+                if not self.local_ok() and path not in self.REMOTE_WRITES:
                     return self.send(403, {"ok": False, "error": "control-plane writes are taken only on this machine"})
                 return self.send(200, dict(ok=True, **SITE_WRITES[path](body)))
             if path == "/api/hardware/launch":
@@ -4984,7 +6391,14 @@ class Handler(BaseHTTPRequestHandler):
 
 class LanHandler(Handler):
     pass
+
     timeout = 30
+    VIEW = LAN
+    WHERE = "LAN"
+
+    def gport(self):
+        pass
+        return GRAFANA["lan_port"]
 
     def handle(self):
         try:
@@ -5001,7 +6415,7 @@ class LanHandler(Handler):
     def host_ok(self):
         host = (self.headers.get("Host") or "").strip().lower()
         name = host[1:host.find("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
-        return name in LAN["hosts"]
+        return name in self.VIEW["hosts"]
 
     def csp(self):
         pass
@@ -5009,13 +6423,13 @@ class LanHandler(Handler):
         name = host[:host.find("]") + 1] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
         if not self.host_ok() or not re.match(r"^[a-z0-9.\-\[\]:]+$", name):
             return CSP
-        return CSP + "; frame-src 'self' https://%s:%d" % (name, GRAFANA["lan_port"])
+        return CSP + "; frame-src 'self' https://%s:%d" % (name, self.gport())
 
     def lan_refuse(self):
 
 
-        if not lan_client_ok(self.client_address[0], LAN["clients"]):
-            self.send(403, {"ok": False, "error": "client not on the allowed LAN"})
+        if not lan_client_ok(self.client_address[0], self.VIEW["clients"]):
+            self.send(403, {"ok": False, "error": "client not on the allowed " + self.WHERE})
             return True
         if not self.host_ok():
             self.send(421, {"ok": False, "error": "host name not served here"})
@@ -5025,7 +6439,8 @@ class LanHandler(Handler):
     def lan_route_ok(self, path):
         pass
 
-        if path in ("/", "/index.html", "/healthz", "/api/widgets", "/api/hardware/registry", "/api/hardware/status"):
+        if path in ("/", "/index.html", "/healthz", "/api/widgets", "/api/hardware/registry", "/api/hardware/status",
+                    "/manifest.webmanifest", "/sw.js"):
             return True
         if re.fullmatch(r"/(?:static|widgets)/[A-Za-z0-9_.-]{1,80}(?:/[A-Za-z0-9_.-]{1,80}){0,3}", path) and "/." not in path:
             return True
@@ -5093,7 +6508,7 @@ class GrafanaLan(LanHandler):
                 return self.send(403, {"ok": False, "error": "read-only from the LAN"})
             origins = self.headers.get_all("Origin") or []
             if len(origins) > 1 or (origins and origins[0].lower() not in
-                                    ["https://%s:%d" % (h, GRAFANA["lan_port"]) for h in LAN["hosts"]]):
+                                    ["https://%s:%d" % (h, self.gport()) for h in self.VIEW["hosts"]]):
                 return self.send(403, {"ok": False, "error": "origin"})
             n = int(lengths[0])
             if n > GRAFANA_MAX_BODY:
@@ -5225,6 +6640,350 @@ def start_lan():
         sys.stderr.write("%s Grafana pass-through not started: %s\n" % (iso(), error))
     sys.stderr.write("%s LAN view (read-only) on https://0.0.0.0:%d for %s\n" % (iso(), LAN["port"], ",".join(LAN["clients"])))
     return srv
+
+
+
+
+class MobileHandler(LanHandler):
+    pass
+
+    VIEW = MOBILE
+    WHERE = "private network"
+    REMOTE_WRITES = MOBILE_WRITES
+
+    def gport(self):
+        return MOBILE["grafana_port"]
+
+    def full(self):
+        pass
+
+        if getattr(self, "_full", None) is None:
+            self._full = mobile_full()
+        return self._full
+
+    def auth_gate(self, method, path):
+        if not self.full():
+            return Handler.auth_gate(self, method, path)
+        if method == "GET" and path in MOBILE_OPEN:
+            return False
+        return MOBILE_GATE.handle(self, method, path)
+
+    def local_ok(self):
+        return self.full() and bool(getattr(self, "session", None))
+
+    def lan_route_ok(self, path):
+        if self.full():
+            return True
+        if path.startswith("/api/data/") and path[len("/api/data/"):] in MOBILE_DATA:
+            return path[len("/api/data/"):] in DATA
+        return LanHandler.lan_route_ok(self, path)
+
+    def origin_ok(self):
+        pass
+        origins = self.headers.get_all("Origin") or []
+        return len(origins) == 1 and origins[0].lower() in ["https://%s:%d" % (h, MOBILE["port"]) for h in self.VIEW["hosts"]]
+
+    def do_POST(self):
+        self.close_connection = True
+        self.session, self._full = None, None
+        if self.lan_refuse() is not None:
+            return None
+        if self.headers.get_all("Transfer-Encoding") or \
+                (not self.full() and urlparse(self.path).path not in MOBILE_WRITES):
+            return self.send(403, {"ok": False, "error": "read-only from the phone; use the home server for changes"})
+        return Handler.do_POST(self)
+
+    def do_DELETE(self):
+        self.close_connection = True
+        self.session, self._full = None, None
+        if self.lan_refuse() is not None:
+            return None
+        if not self.full():
+            return self.send(403, {"ok": False, "error": "read-only from the phone; use the home server for changes"})
+        return Handler.do_DELETE(self)
+
+    def do_GET(self):
+        self.session, self._full = None, None
+        return LanHandler.do_GET(self)
+
+
+class GrafanaMobile(GrafanaLan):
+    pass
+    VIEW = MOBILE
+    WHERE = "private network"
+
+    def gport(self):
+        return MOBILE["grafana_port"]
+
+
+def _ca_pem(path):
+    pass
+    try:
+        with open(path, "r", encoding="ascii") as f:
+            text = f.read(65536)
+    except (OSError, ValueError):
+        return ""
+    m = re.search(r"-----BEGIN CERTIFICATE-----\s+([A-Za-z0-9+/=\s]+?)-----END CERTIFICATE-----", text)
+    return "-----BEGIN CERTIFICATE-----\n%s\n-----END CERTIFICATE-----\n" % "\n".join(m.group(1).split()) if m else ""
+
+
+def ca_fingerprint(pem):
+    pass
+    try:
+        der = ssl.PEM_cert_to_DER_cert(pem)
+    except Exception:
+        return ""
+    h = hashlib.sha256(der).hexdigest().upper()
+    return " ".join(h[i:i + 2] for i in range(0, len(h), 2))
+
+
+def mobileconfig(pem, name):
+    pass
+
+    der = ssl.PEM_cert_to_DER_cert(pem)
+    fp = hashlib.sha256(der).hexdigest()
+    import uuid
+    ident = "local.conuco.mobile-ca." + fp[:16]
+    payload = {"PayloadType": "com.apple.security.root", "PayloadVersion": 1, "PayloadContent": der,
+               "PayloadIdentifier": ident + ".root", "PayloadUUID": str(uuid.uuid5(uuid.NAMESPACE_URL, ident + "/root")).upper(),
+               "PayloadDisplayName": "Conuco private CA (%s)" % name[:60], "PayloadCertificateFileName": "conuco-ca.cer"}
+    doc = {"PayloadType": "Configuration", "PayloadVersion": 1, "PayloadIdentifier": ident,
+           "PayloadUUID": str(uuid.uuid5(uuid.NAMESPACE_URL, ident)).upper(), "PayloadRemovalDisallowed": False,
+           "PayloadDisplayName": "Conuco dashboard certificate",
+           "PayloadDescription": "Lets this device trust the Conuco dashboard at %s. Only for that private network." % name[:60],
+           "PayloadContent": [payload]}
+    return plistlib.dumps(doc, fmt=plistlib.FMT_XML)
+
+
+def enrol_page(pem, name):
+    esc = lambda x: str(x).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+    fp = ca_fingerprint(pem) if pem else ""
+    app = "https://%s:%d/" % (name, MOBILE["port"])
+    body = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>Conuco: set up this phone</title><style>body{margin:0;background:#0E101F;color:#EFE6CF;font:16px/1.5 -apple-system,'
+            'system-ui,sans-serif;padding:20px;max-width:640px}h1{font-size:22px;margin:0 0 6px}h2{font-size:17px;margin:22px 0 6px;color:#D4A24C}'
+            'a.b{display:block;text-align:center;background:#1C2238;border:1px solid #7FA65A;color:#EFE6CF;text-decoration:none;border-radius:12px;'
+            'padding:12px;margin:10px 0;font-weight:600}code{font:13px ui-monospace,monospace;word-break:break-all;color:#9AA0B8}ol{padding-left:22px}'
+            'li{margin:4px 0}.m{color:#9AA0B8;font-size:14px}</style></head><body>'
+            '<h1>Set up this phone for Conuco</h1><p class="m">This page is only reachable over your Conuco private network. '
+            'It gives this phone the network\'s own certificate so the dashboard opens as a trusted app.</p>')
+    if not pem:
+        return body + "<p><b>The certificate is not set up on this Conuco yet.</b> Run the phone access step on the home server.</p></body></html>"
+    body += ('<p class="m">Certificate fingerprint (SHA-256). It must match the one the installer printed on the home server:</p>'
+             '<p><code>%s</code></p>' % esc(fp))
+    body += ('<h2>iPhone or iPad (Safari)</h2><a class="b" href="/conuco-ca.mobileconfig">1. Download the profile</a><ol>'
+             '<li>Tap Allow, then Close.</li><li>Open Settings, tap <b>Profile Downloaded</b>, tap Install and enter your passcode.</li>'
+             '<li>Settings &gt; General &gt; About &gt; <b>Certificate Trust Settings</b>: turn on full trust for '
+             '<b>Conuco private CA</b>.</li></ol>'
+             '<h2>Android (Chrome)</h2><a class="b" href="/conuco-ca.crt">1. Download the certificate</a><ol>'
+             '<li>Settings &gt; Security and privacy &gt; More security settings &gt; Encryption and credentials &gt; '
+             '<b>Install a certificate</b> &gt; <b>CA certificate</b> &gt; Install anyway.</li>'
+             '<li>Pick <b>conuco-ca.crt</b> from Downloads. (Menu names differ a little between phone makers.)</li></ol>'
+             '<h2>2. Open the dashboard and add it to the home screen</h2><a class="b" href="%s">Open Conuco</a><ol>'
+             '<li>iPhone or iPad: tap Share, then <b>Add to Home Screen</b>, then Add.</li>'
+             '<li>Android: tap the menu (three dots), then <b>Install app</b> or <b>Add to Home screen</b>.</li></ol>'
+             '<p class="m">Address: <code>%s</code>. Lost the phone? Remove it from your Headscale (headscale nodes delete); '
+             'the app keeps no dashboard data on the phone.</p></body></html>' % (esc(app), esc(app)))
+    return body
+
+
+class EnrolHandler(Handler):
+    pass
+
+
+
+
+
+    timeout = 15
+
+    def handle(self):
+        try:
+            Handler.handle(self)
+        except (ConnectionError, socket.timeout):
+            pass
+
+    def csp(self):
+        return CSP
+
+    def refuse(self):
+        if not lan_client_ok(self.client_address[0], MOBILE["clients"]):
+            self.send(403, {"ok": False, "error": "client not on the allowed private network"})
+            return True
+        host = (self.headers.get("Host") or "").strip().lower()
+        name = host[1:host.find("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
+        if name not in MOBILE["hosts"]:
+            self.send(421, {"ok": False, "error": "host name not served here"})
+            return True
+        return None
+
+    def do_GET(self):
+        if self.refuse():
+            return None
+        path = urlparse(self.path).path
+        pem = _ca_pem(MOBILE["ca"])
+        name = MOBILE["hosts"][0]
+        if path in ("/", "/index.html"):
+            return self.send(200, enrol_page(pem, name), "text/html; charset=utf-8")
+        if path == "/conuco-ca.crt" and pem:
+            self.extra_headers = [("Content-Disposition", 'attachment; filename="conuco-ca.crt"')]
+            return self.send(200, pem, "application/x-x509-ca-cert")
+        if path == "/conuco-ca.mobileconfig" and pem:
+            self.extra_headers = [("Content-Disposition", 'attachment; filename="conuco-ca.mobileconfig"')]
+            return self.send(200, mobileconfig(pem, name), "application/x-apple-aspen-config")
+        return self.send(404, {"ok": False, "error": "not found"})
+
+    def refuse_write(self):
+        self.close_connection = True
+        if not self.refuse():
+            self.send(405, {"ok": False, "error": "this page only hands out the certificate"})
+
+    do_POST = do_DELETE = do_PUT = do_PATCH = do_OPTIONS = do_HEAD = do_TRACE = do_CONNECT = refuse_write
+
+
+def mobile_problem(cfg=None):
+    pass
+
+    cfg = MOBILE if cfg is None else cfg
+    if not (cfg["addr"] and cfg["hosts"] and cfg["cert"] and cfg["key"]):
+        return "not configured"
+    try:
+        addr = ipaddress.ip_address(cfg["addr"])
+    except ValueError:
+        return "bind address is not an IP address"
+    if not any(addr in net for net in TAILNET_NETS):
+        return "bind address %s is not a tailnet address" % addr
+    for c in cfg["clients"]:
+        try:
+            net = ipaddress.ip_network(c, strict=False)
+        except ValueError:
+            return "client range %s is not valid" % c[:40]
+        if not any(net.version == t.version and net.subnet_of(t) for t in TAILNET_NETS):
+            return "client range %s is outside the tailnet" % net
+    if not cfg["clients"]:
+        return "no client range"
+    if len({cfg["port"], cfg["grafana_port"], cfg["enrol_port"]}) != 3:
+        return "the three phone ports must differ"
+    return ""
+
+
+def _mobile_bind(label, factory):
+    pass
+
+    def run():
+        delay = 30
+        while True:
+            try:
+                srv = factory()
+            except OSError as error:
+                MOBILE_STATE[label] = "waiting: %s" % (error.strerror or type(error).__name__)
+                time.sleep(delay)
+                continue
+            MOBILE_STATE[label] = "listening"
+            sys.stderr.write("%s phone %s on %s\n" % (iso(), label, MOBILE["addr"]))
+            srv.serve_forever()
+            return
+    threading.Thread(target=run, daemon=True, name="mobile-" + label).start()
+
+
+_MOBILE_STARTED = []
+
+
+def start_mobile():
+    pass
+    if _MOBILE_STARTED:
+        return True
+    MOBILE_STATE.clear()
+    if MOBILE_FILE_PROBLEM:
+        sys.stderr.write("%s phone view not started: %s\n" % (iso(), MOBILE_FILE_PROBLEM))
+    why = mobile_problem()
+    if SITE["role"] != "prod" or why:
+        if why and why != "not configured":
+            sys.stderr.write("%s phone view not started: %s\n" % (iso(), why))
+        MOBILE_STATE["dashboard"] = "off" if why == "not configured" or SITE["role"] != "prod" else "refused: " + why
+        return False
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(MOBILE["cert"], MOBILE["key"])
+    a = MOBILE["addr"]
+
+    def tls(server):
+        server.socket = ctx.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+        return server
+    _MOBILE_STARTED.append(True)
+    _mobile_bind("dashboard", lambda: tls(ThreadingHTTPServer((a, MOBILE["port"]), MobileHandler)))
+    _mobile_bind("grafana", lambda: tls(GrafanaServer((a, MOBILE["grafana_port"]), GrafanaMobile)))
+    if MOBILE["enrol"] and MOBILE["ca"]:
+        _mobile_bind("enrolment", lambda: ThreadingHTTPServer((a, MOBILE["enrol_port"]), EnrolHandler))
+    else:
+        MOBILE_STATE["enrolment"] = "off"
+    return True
+
+
+def _cert_days_left(path):
+    try:
+        info = ssl._ssl._test_decode_cert(path)
+        end = datetime.datetime.strptime(info["notAfter"], "%b %d %H:%M:%S %Y %Z").replace(tzinfo=datetime.timezone.utc)
+        return int((end - datetime.datetime.now(datetime.timezone.utc)).total_seconds() // 86400)
+    except Exception:
+        return None
+
+
+def d_mobile():
+    pass
+
+
+    def build():
+        st = read_json(os.path.join(MOBILE_HOME, "state.json")) or {}
+        if not isinstance(st, dict):
+            st = {}
+        on = bool(st.get("on"))
+        out = {"on": on, "state": "grey", "detail": "Off. Turn it on with the phone access step on the home server.",
+               "addr": st.get("addr"), "names": st.get("names") or [], "port": st.get("port") or 8773,
+               "enrol_port": st.get("enrol_port") or 8778, "ca_fingerprint": st.get("ca_fingerprint") or "",
+               "cert_days_left": None, "ca_days_left": None, "smoke": st.get("smoke") or {}, "applied_at": st.get("applied_at"),
+               "turn_on": "bash dashboard/mobile/phone-setup.sh plan, then apply, then Install-Dashboard",
+               "turn_off": "bash dashboard/mobile/phone-setup.sh undo, then Install-Dashboard", "live": None}
+        if not on:
+            return out
+        ca = os.path.join(MOBILE_HOME, "ca", "root.crt")
+        leaf = os.path.join(MOBILE_HOME, "tls", "dashboard.crt")
+        out["cert_days_left"], out["ca_days_left"] = _cert_days_left(leaf), _cert_days_left(ca)
+        name = (out["names"] or [out["addr"]])[0]
+        out["dashboard_url"] = "https://%s:%s/" % (name, out["port"])
+        out["enrol_url"] = "http://%s:%s/" % (name, out["enrol_port"])
+        live = {"ok": False, "detail": ""}
+        try:
+            ctx = ssl.create_default_context(cafile=ca)
+            with socket.create_connection((str(out["addr"]), int(out["port"])), timeout=4) as raw:
+                with ctx.wrap_socket(raw, server_hostname=name) as tls:
+                    tls.sendall(("GET /healthz HTTP/1.0\r\nHost: %s\r\n\r\n" % name).encode("ascii"))
+                    got = b""
+                    while len(got) < 8192:
+                        part = tls.recv(4096)
+                        if not part:
+                            break
+                        got += part
+            first = got.split(b"\r\n", 1)[0].decode("latin-1")
+            live = {"ok": first.split(" ")[1:2] == ["200"] and b'"ok": true' in got, "detail": first[:60] or "no answer"}
+        except Exception as error:
+            live = {"ok": False, "detail": type(error).__name__ + ": " + str(error)[:120]}
+        out["live"] = live
+        days = out["cert_days_left"]
+        smoke_ok = out["smoke"].get("passed") == out["smoke"].get("total") and out["smoke"].get("total")
+        if not live["ok"]:
+            out["state"], out["detail"] = "red", "On, but the phone view does not answer over the tailnet: " + live["detail"]
+        elif days is not None and days < 30:
+            out["state"], out["detail"] = "amber", "Certificate ends in %d days: run phone-setup.sh apply to renew." % days
+        elif not smoke_ok:
+            out["state"], out["detail"] = "amber", "Answers over the tailnet; the last smoke test did not pass in full."
+        else:
+            out["state"], out["detail"] = "green", "On. Phones on your private network can open it."
+        return out
+    return cached("mobile", 60, build)
+
+
+DATA["mobile"] = d_mobile
+
 
 
 
@@ -5820,6 +7579,17 @@ def auth_self_test(check):
         check("auth: setup needs the X-Conuco header (no cross-site form)", st == 403 and store.empty())
         st, j, ck, _, _ = req("POST", "/api/auth/setup", {"name": "Boss", "password": pw["boss"]})
         check("auth: setup makes the owner and signs in", st == 200 and j.get("role") == "owner" and ck.startswith("conuco_session="))
+
+        global FRONTDOOR_PORT
+        fd_real = FRONTDOOR_PORT
+        FRONTDOOR_PORT = 1
+        try:
+            st, _, _, _, _ = req("GET", "/api/frontdoor/allow?path=/api/data/menu")
+            check("auth: the front door allow check refuses a request with no session", st == 401)
+            st, _, _, _, _ = req("GET", "/api/frontdoor/allow?path=/api/data/menu", cookie=ck.split(";")[0])
+            check("auth: the front door allow check says yes for a signed-in session", st == 204)
+        finally:
+            FRONTDOOR_PORT = fd_real
         raw = open(store.path).read()
         check("auth: the file holds a salted hash, never the password",
               "correct horse" not in raw and "pbkdf2_sha256$" in raw and (os.stat(store.path).st_mode & 0o777) == 0o600
@@ -5948,10 +7718,12 @@ def bug_self_test(check):
         with open(log, "w") as f:
             f.write("ok line\nERROR reading /home/%s/data from %s\n" % (word, ip_a))
         b = _bugreport.build({"version": "1.39.0", "edition": "tester", "site": "prod", "commit": "abc"},
-                             {"menu": "ok", "jobs": "OSError"}, log, "it broke at a.person@example.org", "1.40.0")
+                             {"menu": "ok", "jobs": "OSError"}, log, "it broke at a.person@example.org", "1.40.0",
+                             known_feeds=("menu", "jobs"), known_sites=BUG_KNOWN_SITES)
         txt = _bugreport.as_text(b)
         check("bug report: the bundle carries version, failed feeds and error lines, scrubbed, and is never sent",
               b["version_check"]["state"] == "behind" and b["feeds"]["jobs"] == "OSError" and len(b["log"]) == 1
+              and b["dashboard"]["site"] == "prod" and "feed-1" not in b["feeds"]
               and ip_a not in txt and "a.person@" not in txt and "never" in b["sent"])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -5959,10 +7731,226 @@ def bug_self_test(check):
     check("bug report: the route's builder answers with this dashboard's version", r["dashboard"]["version"] == VERSION)
 
 
+    known = sorted(DATA)[0]
+    odd = "mine-" + secrets.token_hex(3)
+    old_site, old_feeds = SITE.get("id"), dict(FEED_STATE)
+    try:
+        FEED_STATE.clear()
+        FEED_STATE.update({known: "ok", odd: "OSError"})
+        SITE["id"] = "cust-" + secrets.token_hex(3)
+        r1 = bug_report({"note": "test"})
+        SITE["id"] = "preprod"
+        r2 = bug_report({"note": "test"})
+    finally:
+        SITE["id"] = old_site
+        FEED_STATE.clear()
+        FEED_STATE.update(old_feeds)
+    check("bug report: the route keeps a defined feed name and masks any other, and masks a customer site id",
+          known in r1["feeds"] and odd not in r1["feeds"] and odd not in _bugreport.as_text(r1)
+          and r1["feeds"].get("feed-1") == "OSError"
+          and r1["dashboard"]["site"] == "[site]" and r2["dashboard"]["site"] == "preprod")
+
+
+def dispositions_self_test(check, tmp):
+    pass
+    root = os.path.join(tmp, "dispo")
+    beh, fnd = os.path.join(root, "db", "behavior"), os.path.join(root, "farm", "tools", "behavior_findings")
+    for d in (os.path.join(beh, "backtests"), os.path.join(beh, "tuning"), fnd):
+        os.makedirs(d)
+    p = {"db": os.path.join(root, "db"), "farm": os.path.join(root, "farm")}
+    p.update(report=os.path.join(beh, "backtests", "LAST.json"), log=os.path.join(beh, "dispositions.jsonl"),
+             tuning=os.path.join(beh, "tuning"), map=os.path.join(fnd, "disposition-map.json"))
+    saved = (CFG["db"], CFG["farm"])
+    CFG["db"], CFG["farm"] = os.path.join(root, "db"), os.path.join(root, "farm")
+    check("dispositions: the feed reads only DataDrive behavior and the tools map",
+          _dispo_paths() == {"db": p["db"], "farm": p["farm"]} and DISPO_FILES["map"][0] == "farm"
+          and all(DISPO_FILES[k][0] == "db" and DISPO_FILES[k][1][0] == "behavior" for k in ("report", "log", "tuning")))
+    CFG["db"], CFG["farm"] = saved
+    try:
+        dispositions_summary(p)
+        check("dispositions: no backtest is not available", False)
+    except NotAvailable:
+        check("dispositions: no backtest is not available", True)
+    dmap = {"version": 1, "labels": list(DISPO_LABELS), "map_values": {
+        "Open": {"label": None, "why": "open"}, "Confirmed error": {"label": "Important", "why": "real"},
+        "Benign expected": {"label": "False Positive", "why": "expected"}, "Inconclusive": {"label": "Save for Later", "why": "later"}}}
+    with open(p["map"], "w") as f:
+        json.dump(dmap, f)
+
+    def rec(i, old, code="NOT DUE"):
+        return {"finding_id": "F-%d" % i, "created_at": "2026-10-%02dT12:00:00+00:00" % (1 + i % 28), "severity": "LOW",
+                "entity": {"name": "Bot%d" % (i % 3)}, "behavior": {"code": code, "text": "<b>row %d</b>" % i},
+                "imported": {"disposition": old} if old else {}}
+    records = [rec(i, "Benign expected") for i in range(7)] + [rec(7, "Confirmed error", "DELIVERABLE MISSING"),
+               rec(8, "Inconclusive", "CLEAN"), rec(9, "Open"), rec(10, None), rec(11, "Gone value")]
+    use_cases = [{"usecase_id": "uc-1", "name": "Missed run", "condition_text": "no start receipt", "entity": {"name": "Bot1"}}]
+    with open(p["report"], "w") as f:
+        json.dump({"ran_at": "2026-11-19T13:28:00+00:00", "snapshot": {"window": "2026-10-12 to 2026-11-13"},
+                   "records": records, "use_cases": use_cases}, f)
+    with open(p["log"], "w") as f:
+        for e in ({"at": "2026-11-20T10:00:00+00:00", "kind": "finding", "target": "F-0", "label": "Important", "by": "Owner", "reason": "real"},
+                  {"at": "2026-11-23T10:00:00+00:00", "kind": "finding", "target": "F-9", "label": "Reviewed", "by": "Owner", "reason": "seen"},
+                  {"at": "2026-11-22T10:00:00+00:00", "kind": "finding", "target": "F-9", "label": "False Positive", "by": "Owner", "reason": "last line wins"},
+                  {"at": "2026-11-22T11:00:00+00:00", "kind": "use_case", "target": "uc-1", "label": "Reviewed", "by": "Owner", "reason": "ok"},
+                  {"at": "2026-11-22T12:00:00+00:00", "kind": "finding", "target": "F-404", "label": "Important", "by": "Owner", "reason": "unknown"},
+                  {"at": "2026-11-22T13:00:00+00:00", "kind": "finding", "target": "F-1", "label": "Bogus", "by": "Owner", "reason": "bad"}):
+            f.write(json.dumps(e) + "\n")
+        f.write("not json\n")
+    for name, body in (("tuning-2026-W46.md", "## Proposals\n\n- None this week.\n"),
+                       ("tuning-2027-W01.md", "# x\n\n## Proposals\n\n- review the detector NOT DUE: 6 of 7.\n"),
+                       ("tuning-2026-W9.md", "## Proposals\n\n- not a week file\n"), ("notes.md", "## Proposals\n\n- other\n")):
+        with open(os.path.join(p["tuning"], name), "w") as f:
+            f.write(body)
+    s = dispositions_summary(p)
+    lab = {k: v["count"] for k, v in s["labels"].items()}
+    check("dispositions: imported map plus log, the last log line per target wins (not the newest time), unknown targets ignored: %s" % lab,
+          lab == {"False Positive": 7, "Important": 2, "Reviewed": 1, "Save for Later": 1})
+    check("dispositions: a use case label counts apart from findings",
+          s["labels"]["Reviewed"]["use_cases"] == 1 and s["labels"]["Reviewed"]["findings"] == 0)
+    check("dispositions: waiting = findings with no label (Open, no value, unmapped value)",
+          s["waiting"] == {"count": 2, "open": 0, "no_value": 1})
+    check("dispositions: at most five rows per group, newest first",
+          len(s["labels"]["False Positive"]["newest"]) == DISPO_TOP and s["labels"]["False Positive"]["newest"][0]["id"] == "F-9"
+          and all(len(d["newest"]) <= DISPO_TOP for d in s["detectors"]) and s["detector_count"] == 3)
+    check("dispositions: needs a look is Important and Save for Later, the log entry first",
+          s["attention"]["count"] == 3 and s["attention"]["newest"][0]["id"] == "F-0" and s["attention"]["newest"][0]["by"] == "Owner")
+    check("dispositions: log lines read and refused are counted", s["log"] == {"exists": True, "lines": 7, "refused": 2, "targets": 3, "unknown": 1})
+    check("dispositions: the newest tuning week is read and only YYYY-Www files count",
+          s["tuning"]["file"] == "tuning-2027-W01.md" and s["tuning"]["proposals"] == 1 and s["tuning"]["week"] == "2027-W01")
+    check("dispositions: map values carry their finding counts",
+          {v["value"]: v["findings"] for v in s["map"]["values"]}.get("Benign expected") == 7 and s["map"]["ok"])
+    check("dispositions: text is passed as data (the widget escapes it)", any(i["text"] == "<b>row 7</b>" for i in s["attention"]["newest"]))
+    with open(p["map"], "w") as f:
+        json.dump(dict(dmap, map_values={"Open": {"label": "Closed", "why": "x"}}), f)
+    s2 = dispositions_summary(p)
+    check("dispositions: a map with a label outside the four is refused and only log labels count",
+          not s2["map"]["ok"] and "refused" in s2["map"]["note"] and s2["labels"]["Important"]["count"] == 1)
+    with open(p["map"], "w") as f:
+        json.dump(dict(dmap, map_values={"Open": {"why": "no label key"}}), f)
+    check("dispositions: a map entry with no label key is refused", not dispositions_summary(p)["map"]["ok"])
+    os.remove(p["map"])
+    check("dispositions: no map is reported, not fatal", not dispositions_summary(p)["map"]["ok"])
+    with open(p["map"], "w") as f:
+        json.dump(dmap, f)
+    os.rename(p["log"], p["log"] + ".kept")
+    s3 = dispositions_summary(p)
+    check("dispositions: with no log yet the imported Behavior Log labels still count",
+          not s3["log"]["exists"] and s3["labels"]["False Positive"]["count"] == 7 and s3["labels"]["Important"]["count"] == 1)
+    os.rename(p["log"] + ".kept", p["log"])
+    outside = os.path.join(root, "outside")
+    os.makedirs(outside)
+    with open(os.path.join(outside, "LAST.json"), "w") as f:
+        json.dump({"records": []}, f)
+
+    def refused(label):
+        try:
+            dispositions_summary(p)
+            check("dispositions: " + label, False)
+        except ValueError:
+            check("dispositions: " + label, True)
+    os.rename(p["report"], p["report"] + ".real")
+    os.symlink(os.path.join(outside, "LAST.json"), p["report"])
+    refused("a backtest file that links outside DataDrive behavior is refused")
+    os.remove(p["report"])
+    os.symlink(p["report"] + ".real", p["report"])
+    refused("a backtest file that is a link is refused even inside the folder")
+    os.remove(p["report"])
+    os.rename(p["report"] + ".real", p["report"])
+    bt = os.path.dirname(p["report"])
+    os.rename(bt, bt + ".real")
+    os.symlink(outside, bt)
+    refused("a linked backtests folder is refused (the allowed root does not move)")
+    os.remove(bt)
+    os.rename(bt + ".real", bt)
+    os.rename(p["tuning"], p["tuning"] + ".real")
+    os.symlink(p["tuning"] + ".real", p["tuning"])
+    refused("a linked tuning folder is refused")
+    os.remove(p["tuning"])
+    os.rename(p["tuning"] + ".real", p["tuning"])
+    check("dispositions: served after the links are gone", dispositions_summary(p)["total"] == len(records))
+    with open(p["log"], "ab") as f:
+        f.truncate(DISPO_MAX["log"] + 1)
+    try:
+        dispositions_summary(p)
+        check("dispositions: an oversized log is refused", False)
+    except ValueError:
+        check("dispositions: an oversized log is refused", True)
+    w = next((x for x in catalog() if x["id"] == "behavior-dispositions"), None)
+    check("dispositions: widget listed with its feed", w is not None and w["data"] == ["dispositions"])
+    js = read_text(os.path.join(widgets_dir(), "behavior-dispositions", "widget.js"))
+    check("dispositions: the widget never writes (no submit, fetch or form)",
+          not re.search(r"\b(submit|fetch|XMLHttpRequest|<form|<button)\b", js) and "dispositions" in DATA)
+    lan_ok = LanHandler.lan_route_ok(None, "/api/data/dispositions")
+    phone = type("P", (), {"full": lambda self: False})()
+    phone_full = type("P", (), {"full": lambda self: True})()
+    check("dispositions: not served on the LAN view nor the phone view without sign-in; served to a signed-in phone",
+          not lan_ok and not MobileHandler.lan_route_ok(phone, "/api/data/dispositions")
+          and MobileHandler.lan_route_ok(phone_full, "/api/data/dispositions") and "dispositions" not in MOBILE_DATA)
+
+
+def release_cache_self_test(check):
+    pass
+
+    global RELEASE_CACHE_S
+    tmp = tempfile.mkdtemp(prefix="relcache-")
+    real_repo, real_ttl, calls = CFG["release"], RELEASE_CACHE_S, []
+
+    def fake(cmd, timeout=5):
+        calls.append(cmd)
+        return 0, "abc1234 2026-12-09T03:53:00-05:00 test\n" if "log" in cmd else ("1 2\n" if "rev-list" in cmd else "abc1234\n")
+
+    def bump(path):
+        st = os.stat(path)
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+
+    try:
+        g = os.path.join(tmp, ".git")
+        os.makedirs(os.path.join(g, "refs", "remotes", "origin"))
+        os.makedirs(os.path.join(g, "refs", "heads"))
+        with open(os.path.join(g, "HEAD"), "w") as f:
+            f.write("ref: refs/heads/prod\n")
+        for b in ("dev", "preprod", "prod"):
+            with open(os.path.join(g, "refs", "remotes", "origin", b), "w") as f:
+                f.write("0" * 40 + "\n")
+        with open(os.path.join(g, "packed-refs"), "w") as f:
+            f.write("# pack-refs\n")
+        CFG["release"] = tmp
+        _RELEASE_CACHE["entry"] = None
+        a = d_release(fake)
+        b = d_release(fake)
+        check("release feed: a second request with no ref change runs no git (cached)", len(calls) == 6 and a == b)
+        bump(os.path.join(g, "refs", "remotes", "origin", "dev"))
+        d_release(fake)
+        check("release feed: a moved ref runs git again", len(calls) == 12)
+        bump(os.path.join(g, "packed-refs"))
+        d_release(fake)
+        check("release feed: pack-refs (packed-refs changed) runs git again", len(calls) == 18)
+        with open(os.path.join(g, "HEAD"), "w") as f:
+            f.write("1" * 40 + "\n")
+        d_release(fake)
+        check("release feed: a detached HEAD runs git again", len(calls) == 24)
+        b["dev"] = "changed by the caller"
+        check("release feed: callers get a copy, the cache is not changed", d_release(fake)["dev"] != "changed by the caller")
+        RELEASE_CACHE_S = 0
+        d_release(fake)
+        check("release feed: the time bound expires the cache", len(calls) == 30)
+        RELEASE_CACHE_S = real_ttl
+        CFG["release"] = os.path.join(tmp, "no-repo")
+        d_release(fake)
+        d_release(fake)
+        check("release feed: no .git folder means no cache (git runs every time)", len(calls) == 42)
+    finally:
+        CFG["release"], RELEASE_CACHE_S = real_repo, real_ttl
+        _RELEASE_CACHE["entry"] = None
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def self_test():
     import http.client
-    global SITE, OVERLAY, LOCAL_MODELS, GATE, EDITION, FARM_CARDS_FIXTURE
+    global SITE, OVERLAY, LOCAL_MODELS, GATE, EDITION, FARM_CARDS_FIXTURE, MOBILE_HOME, MOBILE_GATE, JOURNAL_LOCK
     results = []
+    live_journal_lock = JOURNAL_LOCK
+    JOURNAL_LOCK = os.path.join(tempfile.mkdtemp(prefix="dash-lock-"), "journal-append.lock")
     FARM_CARDS_FIXTURE = True
     gate_real, GATE = GATE, None
     up_layout = "starter" if EDITION == "tester" else "owner"
@@ -5974,6 +7962,127 @@ def self_test():
 
     def check(name, cond):
         results.append((name, bool(cond)))
+
+
+    _d = datetime.date(2026, 12, 2)
+    _idx = {"cards": [{"id": "TKT-1", "status": "complete", "last_edited_time": "2026-12-02T15:00:00Z"},
+                      {"id": "TKT-2", "status": "retired", "last_edited_time": "2026-12-03T03:00:00Z"},
+                      {"id": "TKT-3", "status": "complete", "last_edited_time": "2026-12-02T04:00:00Z"},
+                      {"id": "TKT-4", "status": "working", "last_edited_time": "2026-12-02T15:00:00Z"}]}
+    check("score: cards closed on the ET day", score_closed(_idx, _d) == (2, ["TKT-1", "TKT-2"]))
+    check("score: unreadable index is No data", score_closed({"x": 1}, _d) is None)
+    _rec = [(parse_ts("2026-12-02T12:13:00Z"), {"candidates": [{"path": "_staging/vendor/k-a.md", "outcome": "merged"},
+                                                               {"path": "_staging/system/c-1.md", "outcome": "merged"},
+                                                               {"path": "_staging/vendor/k-b.md", "outcome": "rejected"}]}),
+            (parse_ts("2026-12-01T12:13:00Z"), {"candidates": [{"path": "_staging/vendor/k-c.md", "outcome": "merged"}]})]
+    check("score: knowledge cards filed counts merged vendor notes of the day", score_filed(_rec, _d) == 1)
+    check("score: idle hours sum the models", score_idle({"models": {"beta": {"idle_min": 90}, "gamma": {"idle_min": 30}}})[0] == 2.0)
+    check("score: a bad idle count is No data", score_idle({"models": {"beta": {"idle_min": "x"}}}) is None)
+    check("score: failed jobs from guard status and brain merge",
+          score_failed([{"label": "com.conuco.a", "state": "FAILED"}, {"label": "com.conuco.b", "state": "OK"}],
+                       {"state": "PARKED"}) == (2, ["a", "brain-merge"]))
+
+
+    _now = datetime.datetime(2026, 12, 9, 15, 40, tzinfo=datetime.timezone.utc)
+    _td = today_digest("\n".join([
+        "- Job com.conuco.expected-jobs FAILED at 2026-12-09T08:05:06.7-05:00 (exit 1 after 1 attempts): exit 1; see the job's own log. Owner Claude, fix by 2026-12-09. [event com.conuco.expected-jobs--2026-12-09T07:35:07-05:00]",
+        "- Job com.conuco.expected-jobs FAILED at 2026-12-09T05:05:08-05:00 (exit 1 after 1 attempts): exit 1; see the job's own log. Owner Claude, fix by 2026-12-09. [event x]",
+        "- Job com.conuco.board-sync PARKED at 2026-12-09T06:39:10-05:00 (exit 124 after unknown attempts): runner wall-clock cap exhausted (840 s). Owner Claude, fix by 2026-12-09. [event y]",
+        "- Brain merge PARKED at 2026-12-09T07:17:40-05:00 (exit 3 after 1 attempts): unexpected merge exit 2 without a matching result: /opt/homebrew/bin/python3:",
+        "- Job com.conuco.old-job FAILED at 2026-12-07T08:05:06-05:00 (exit 1 after 1 attempts): exit 1; see the job's own log.",
+        "- 2026-12-09 01:45 ET card pipeline 0.4.1: 340 card drafts (144 parked; 641 of 1312 points passed span and support checks; 0 failed, 0 unreadable sources) (a, b)",
+        "- 2026-12-06 01:45 ET card pipeline 0.4.0: 10 card drafts (1 parked; 5 of 10 points passed span and support checks; 0 failed, 0 unreadable sources)",
+        "- Inbox gate held 2 folder(s) with no class home at 2026-12-09 08:13 ET: _staging/x, _staging/y",
+        "- \ufffd damaged line at 2026-12-09T09:00:00-05:00"]), now=_now)
+    _tj = {j["job"]: j for j in _td["jobs"]}
+    check("1.45.4 parse_ts: 1, 3, 6 and 9 fractional digits read on Python 3.9",
+          parse_ts("2026-12-09T08:05:06.7-05:00") == datetime.datetime(2026, 12, 9, 8, 5, 6, 700000, tzinfo=datetime.timezone(datetime.timedelta(hours=-5)))
+          and parse_ts("2026-12-09T08:05:06.123Z").microsecond == 123000 and parse_ts("2026-12-09T08:05:06.123456+00:00").microsecond == 123456
+          and parse_ts("2026-12-09T08:05:06.123456789-05:00").microsecond == 123456 and parse_ts("2026-12-09") is not None and parse_ts("nope") is None)
+    check("today: failing jobs grouped by job inside 24 h", sorted(_tj) == ["board-sync", "brain-merge", "expected-jobs"] and _tj["expected-jobs"]["count"] == 2)
+    check("today: plain reasons, no paths or event ids", _tj["board-sync"]["reason"] == "ran out of time and was stopped" and
+          _tj["expected-jobs"]["reason"] == "stopped with an error (exit 1)" and "/" not in _tj["brain-merge"]["reason"] and
+          "[event" not in json.dumps(_td) and "com.conuco" not in json.dumps(_td))
+    check("today: pipeline totals only the window, trend keeps older runs", _td["pipeline"]["drafts"] == 340 and _td["pipeline"]["runs"] == 1 and len(_td["pipeline"]["trend"]) == 2)
+    check("today: inbox holds counted, damaged lines left out", _td["held"]["count"] == 2 and not _td["other"])
+    check("today: empty text is an empty digest", today_digest("", now=_now)["jobs"] == [] and today_digest("", now=_now)["pipeline"]["last"] is None)
+    _rr = research_roots_model(
+        {"military-ai": [{"id": "m1", "title": "Paper", "publisher": "RAND", "license_flag": "NONE"}, {"id": "m2", "title": "P2", "license_flag": "NONE"}],
+         "gardening": [{"id": "g1", "title": "G", "license_flag": "UNREVIEWED: link-only until Owner decides"}],
+         "brand-new-area": [{"id": "n1", "title": "N"}], "hosts": {"not": "a list"}},
+        {"m1": {"versions": [{"fetched_at": "2026-12-08T01:00:00+00:00"}], "last_error": None}, "n1": {"versions": [], "last_error": "404"}},
+        {"agent-ops": "# Agent operations practices research pack\n\nBuilt 2026-11-11 by Claude"}, None, "abc123", now=_now)
+    _ra = {a["id"]: a for a in _rr["areas"]}
+    check("roots: shelf, licence hold and not fetched counted per source", _rr["totals"] == {"sources": 4, "shelf": 1, "held": 1, "waiting": 2, "errors": 1, "areas": 3, "packs": 1})
+    check("roots: an area first filed in the last 14 days is new", _ra["military-ai"]["new"] and not _ra["gardening"]["new"] and _rr["new_areas"] == ["military-ai"])
+    check("roots: an unmapped area lands under Other, never dropped", [t["id"] for t in _rr["themes"]] == ["ai", "home", "other"])
+    check("roots: pack title and build date read from PACK.md", _rr["packs"] == [{"id": "agent-ops", "name": "Agent operations practices", "built": "2026-11-11", "new": False}])
+    check("roots: the as-of date is the newest filing", _rr["as_of"] == "2026-12-08")
+    _al = today_digest("- 10:05 ET local heartbeat ALERT: no output from com.conuco.beta-night at 2026-12-09T09:00:00-05:00, see /Users/x/Library/Logs/a.log [event e1]", now=_now)["alerts"]
+    check("today: alert text scrubbed of paths, job labels and event ids (review r1 F1)", len(_al) == 1 and "/" not in _al[0]["text"] and
+          "com.conuco" not in _al[0]["text"] and "[event" not in _al[0]["text"] and "beta night" in _al[0]["text"])
+    check("today: a one-segment path is scrubbed, a fraction is kept (review r2)", _td_scrub("see /tmp and ~/x.log, 3/4 done") == "see a file and a file, 3/4 done")
+    _ok = _rr_parse_batch(b"a1 blob 2\nhi\nb2 missing\n", ["x", "y"])
+    def _refused(buf):
+        try:
+            _rr_parse_batch(buf, ["x"])
+        except NotAvailable:
+            return True
+        return False
+    check("roots: cat-file answers parsed; missing skipped; short or broken refused (review r1 F2)",
+          _ok == {"x": "hi"} and _refused(b"a1 blob 9\nhi\n") and _refused(b"") and _refused(b"a1 tree 2\nhi\n"))
+    def _read_refused():
+        try:
+            _rr_read_mirror("/nonexistent", runner=lambda c, timeout=5: (0, "manifest/a.json\n"), batch=lambda g, sp: (128, b""))
+        except NotAvailable:
+            return True
+        return False
+    check("roots: a failed cat-file is refused, not raised", _read_refused())
+
+
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    sums_path = os.path.join(here, "SHA256SUMS.txt")
+    stale, listed = [], 0
+    if os.path.isfile(sums_path):
+        for n, line in enumerate(open(sums_path, encoding="utf-8"), 1):
+            h, _, name = line.rstrip("\n").partition("  ")
+            if not re.fullmatch(r"[0-9a-f]{64}", h) or not name:
+                stale.append("line %d malformed" % n)
+                continue
+            listed += 1
+            fp = os.path.join(here, name)
+            if not os.path.isfile(fp) or hashlib.sha256(open(fp, "rb").read()).hexdigest() != h:
+                stale.append(name)
+    check("SHA256SUMS exists, lists files and matches every one (refresh it when a file changes): %s" % (
+          ", ".join(stale) if stale else ("%d files match" % listed if listed else "missing or empty")),
+          listed > 0 and not stale)
+
+
+    inst_path = os.path.join(here, "install.sh")
+    inst = ""
+    if os.path.isfile(inst_path):
+        with open(inst_path, encoding="utf-8") as f:
+            inst = f.read()
+    templates = (
+        ("dashboard", r'^cat > "\$AGENTS/\$L1\.plist" <<PL\n(.*?)\nPL$'),
+        ("feeds", r'^cat > "\$AGENTS/\.\$L4\.plist\.new" <<PL\n(.*?)\nPL$'),
+        ("native site", r'^  put_job "com\.conuco\.dashboard-\$S" "\$HEAD\n(.*?</dict></plist>)"$'),
+    )
+    for job, pattern in (templates if inst else ()):
+        template = re.search(pattern, inst, re.MULTILINE | re.DOTALL)
+        parsed = None
+        if template is not None:
+
+            body = re.sub(r"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?", "x", template[1]).replace('\\"', '"')
+            if not body.lstrip().startswith("<?xml"):
+                body = '<?xml version="1.0" encoding="UTF-8"?>\n' + body
+            try:
+                parsed = plistlib.loads(body.encode())
+            except Exception:
+                parsed = None
+        check("install.sh: %s plist parses and sets ProcessType Interactive (not throttled)" % job,
+              isinstance(parsed, dict) and parsed.get("ProcessType") == "Interactive")
 
 
     check("jobs: a KeepAlive service up 5 minutes or more after an exit 1 is ok with a note",
@@ -6071,6 +8180,68 @@ def self_test():
         check("A1 and A3 do not", not items["A1"]["needs_owner"] and not items["A3"]["needs_owner"])
         check("A2 card and sha", items["A2"]["cards"] == ["TKT-12"] and items["A2"]["sha256"] == "ab" * 32)
         check("register rows", len(d_register()) == 2)
+
+
+        load_cards()
+        with _CACHE_LOCK:
+            fresh = _CACHE["cards"]
+            _CACHE["cards"] = (fresh[0] - 600, fresh[1])
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
+                with _CARDS_BUILD:
+                    fut = ex.submit(load_cards)
+                    try:
+                        served_stale = fut.result(timeout=2) is fresh[1]
+                    except concurrent.futures.TimeoutError:
+                        served_stale = False
+            check("cards: a stale answer is served at once while a rebuild holds the build lock", served_stale)
+
+            global _build_cards
+            real_build, gate = _build_cards, threading.Event()
+
+            def slow_build():
+                gate.wait(5)
+                return real_build()
+            _build_cards = slow_build
+            try:
+                with _CACHE_LOCK:
+                    _CACHE["cards"] = (fresh[0] - 600, fresh[1])
+                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
+                    fut = ex.submit(load_cards)
+                    try:
+                        not_waited = fut.result(timeout=2) is fresh[1]
+                    except concurrent.futures.TimeoutError:
+                        not_waited = False
+                check("1.46.3 cards: a stale list is served at once and rebuilt in the background", not_waited and _CARDS_BUILD.locked())
+                gate.set()
+
+
+                end = time.monotonic() + 10
+                while _CARDS_BUILD.locked() and time.monotonic() < end:
+                    time.sleep(0.02)
+                with _CACHE_LOCK:
+                    refreshed = _CACHE["cards"][0] > fresh[0] - 600
+                check("1.46.3 cards: the background rebuild stores a fresh list and frees the build lock",
+                      refreshed and not _CARDS_BUILD.locked())
+            finally:
+                gate.set()
+                _build_cards = real_build
+            with _CACHE_LOCK:
+                _CACHE["cards"] = (fresh[0] - 7200, fresh[1])
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
+                with _CARDS_BUILD:
+                    fut = ex.submit(load_cards)
+                    try:
+                        fut.result(timeout=2)
+                        too_old = False
+                    except NotAvailable:
+                        too_old = True
+                    except concurrent.futures.TimeoutError:
+                        too_old = False
+            check("cards: an answer over 30 minutes old is not served while a rebuild runs (not available)", too_old)
+        finally:
+            with _CACHE_LOCK:
+                _CACHE["cards"] = fresh
         lanes = {r["lane"]: r for r in d_lanes()}
         check("lane System 100", lanes["System"]["score"] == 100 and lanes["Garden"]["score"] == 0)
         check("tree awake Scout", any(b["name"] == "Scout" and b["awake"] for br in d_tree()["branches"] for b in br["bots"]))
@@ -6094,6 +8265,69 @@ def self_test():
         check("journal row shape", rec["id"] == "TKT-12" and rec["field"] == "Handoff" and rec["op"] == "append"
               and all(isinstance(rec[k], str) for k in ("id", "page_id", "field", "op", "value", "author", "at")))
         check("journal newline", read_text(os.path.join(tmp, "journal/writes.jsonl")).endswith("\n"))
+
+        jl = os.path.join(tmp, "journal-append.lock")
+        jp = os.path.join(tmp, "journal/writes.jsonl")
+        held = os.open(jl, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(held, fcntl.LOCK_EX)
+        try:
+            before_j = read_text(jp)
+            busy_ok = journal_append_locked(jp, b'{"x": 1}\n', lock_path=jl, wait_s=0.3)
+            same_j = read_text(jp) == before_j
+        finally:
+            os.close(held)
+        free_ok = journal_append_locked(jp, b'{"x": 2}\n', lock_path=jl, wait_s=0.3)
+        check("journal lock: busy writes nothing, free appends the whole line",
+              busy_ok is False and same_j and free_ok and read_text(jp).endswith('{"x": 2}\n'))
+
+        real_write, calls = os.write, []
+
+        def short_then_fail(fd, data):
+            calls.append(1)
+            if len(calls) == 1:
+                return real_write(fd, bytes(data[:3]))
+            raise OSError(errno.EIO, "injected")
+        before_j = read_text(jp)
+        os.write = short_then_fail
+        try:
+            try:
+                journal_append_locked(jp, b'{"x": 3}\n', lock_path=jl, wait_s=0.3)
+                cut_ok = False
+            except OSError:
+                cut_ok = read_text(jp) == before_j
+        finally:
+            os.write = real_write
+        check("journal lock: a write that fails midway leaves no partial line", cut_ok)
+        journal_keep_pending(b'{"x": 4}\n', jp, lock_path=jl)
+        journal_keep_pending(b'{"x": 2}\n', jp, lock_path=jl)
+        left = journal_flush_pending(jp, lock_path=jl, wait_s=0.3)
+        with open(os.path.join(journal_pending_dir(jl, jp), "0" * 64 + ".jsonl"), "wb") as f_bad:
+            f_bad.write(b'{"x": 5')
+        bad_left = journal_flush_pending(jp, lock_path=jl, wait_s=0.3)
+        check("journal lock: a kept file that is not a whole line is left and counted, never dropped",
+              bad_left == 1 and os.path.exists(os.path.join(journal_pending_dir(jl, jp), "0" * 64 + ".jsonl")))
+        os.remove(os.path.join(journal_pending_dir(jl, jp), "0" * 64 + ".jsonl"))
+        with open(jp, "ab") as f_torn:
+            f_torn.write(b'{"torn"')
+        try:
+            journal_append_locked(jp, b'{"x": 6}\n', lock_path=jl, wait_s=0.3)
+            torn_ok = False
+        except OSError:
+            torn_ok = read_text(jp).endswith('{"torn"')
+        journal_keep_pending(b'{"torn"\n', jp, lock_path=jl)
+        torn_left = journal_flush_pending(jp, lock_path=jl, wait_s=0.3)
+        check("journal lock: a torn tail neither takes nor drops a kept line", torn_left == 1
+              and len(os.listdir(journal_pending_dir(jl, jp))) == 1)
+        for n_left in os.listdir(journal_pending_dir(jl, jp)):
+            os.remove(os.path.join(journal_pending_dir(jl, jp), n_left))
+        with open(jp, "rb+") as f_heal:
+            f_heal.truncate(len(read_text(jp).encode()) - len(b'{"torn"'))
+        check("journal lock: a journal that ends mid-line is refused, nothing appended", torn_ok)
+        check("journal lock: kept lines are written once and removed",
+              left == 0 and read_text(jp).count('{"x": 2}') == 1 and read_text(jp).endswith('{"x": 4}\n')
+              and not os.listdir(journal_pending_dir(jl, jp)))
+        with open(jp, "w") as f_restore:
+            f_restore.write(before_j)
         check("A2 decided", d_queue()[1]["dashboard"]["decision"] == "approve")
         check("brief excludes decided", d_brief()["needs_owner_count"] == 0)
         with open(os.path.join(tmp, "board/approvals/QUEUE.md"), "a") as f:
@@ -6129,6 +8363,49 @@ def self_test():
         check("status: usage error record is No data", st["usage"]["state"] == "nodata")
         check("status: every tile carries id, unit, link and a state", all(t["unit"] and t["link"].startswith("#") and t["state"] in ("live", "stale", "nodata") for t in st.values()))
         check("status: live tiles carry their data time and age", all(t["data_at"] and t["age_s"] is not None for t in st.values() if t["state"] == "live"))
+        os.makedirs(os.path.join(tmp, "status"), exist_ok=True)
+        lq_path, oll_was, oll_seen = os.path.join(tmp, "status", "local-queue-heartbeat.json"), CFG["ollama"], []
+        def alpha_tile():
+            _CACHE.pop("launcher", None)
+            return {a["id"]: a for a in d_launcher()}["alpha"]["state"]
+        oll_tiles = []
+        CFG["ollama"] = "http://127.0.0.1:9"
+        for back, extra in ((59, {}), (61, {}), (-10, {}), (None, None), (1, {"alpha": {"last_output_at": "x"}, "odd": 3})):
+            at = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=back or 0)).isoformat()
+            with open(lq_path, "w") as f:
+                f.write("{not json" if back is None else json.dumps({"models": dict(
+                    {"beta": {"last_output_at": at}, "gamma": {"last_output_at": None}}, **extra)}))
+            oll_seen.append(d_ollama())
+            oll_tiles.append(alpha_tile())
+        with open(lq_path, "w") as f:
+            json.dump({"models": {"alpha": {"last_output_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}}}, f)
+        oll_tiles.append(alpha_tile())
+        CFG["ollama"] = oll_was
+        os.remove(lq_path)
+        _CACHE.pop("launcher", None)
+        check("local models: with Ollama off, a model that answered in the last hour is in use; an old, future or broken time proves nothing",
+              [(o["up"], o["loaded"]) for o in oll_seen] == [(True, ["beta"])] + [(False, [])] * 3 + [(True, ["beta"])])
+        check("local models: Beta's answers never turn the Alpha tile green; Alpha's own answer does", oll_tiles == ["red"] * 5 + ["green"])
+        lq_states = []
+        for body in ("{not json", json.dumps({"at": datetime.datetime.now(datetime.timezone.utc).isoformat(), "models": None}),
+                     json.dumps({"at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                                 "models": {"beta": {"done_60m": None, "failed_60m": 0}}})):
+            with open(lq_path, "w") as f:
+                f.write(body)
+            lq_states.append({t["id"]: t for t in status_tiles()}["localq"])
+        os.remove(lq_path)
+        check("status: a malformed local queue heartbeat is No data through status_tiles, and the page still builds",
+              all(t["state"] == "nodata" and t["colour"] == "red" and t["value"] is None for t in lq_states))
+        old = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=46)
+        with open(lq_path, "w") as f:
+            json.dump({"at": old.isoformat(), "next_due_at": (old + datetime.timedelta(minutes=30)).isoformat(),
+                       "models": {"beta": {"done_60m": 1, "failed_60m": 0}}}, f)
+        lq_old = {t["id"]: t for t in status_tiles()}["localq"]
+        os.remove(lq_path)
+        lq_none = {t["id"]: t for t in status_tiles()}["localq"]
+        check("status: a missed or missing local queue heartbeat is red, on the Home strip too",
+              (lq_old["state"], lq_old["colour"], lq_none["state"], lq_none["colour"]) == ("stale", "red", "nodata", "red")
+              and strip_state_of(lq_old) == strip_state_of(lq_none) == "red")
         check("status: data name served", "status" in DATA)
         try:
             d_brain_activity(); check("brain activity missing is NotAvailable", False)
@@ -6139,6 +8416,20 @@ def self_test():
         check("brain board answers every block", all(k in bb for k in ("layers", "guardrail", "lessons", "critic", "today", "gaps")))
         check("brain board marks project memory No data", any(l.get("id") == "memory" and l.get("state") == "nodata" for l in bb.get("layers") or []))
         check("brain board layer without a reading is No data", all(l.get("state") == "nodata" or l.get("at") for l in bb.get("layers") or []))
+        _bix = os.path.join(tempfile.mkdtemp(prefix="bix-"), "index.sqlite")
+        try:
+            alpha_index_state(_bix); _bix_missing = False
+        except sqlite3.Error:
+            _bix_missing = not os.path.exists(_bix)
+        check("alpha index: a missing index raises and creates no file", _bix_missing)
+        _bdb = sqlite3.connect(_bix)
+        _bdb.executescript("CREATE TABLE files (path TEXT, chunks INTEGER); CREATE TABLE meta (k TEXT, v TEXT);"
+                           "INSERT INTO files VALUES ('a', 3), ('b', 4);")
+        _bdb.commit()
+        check("alpha index: never fully built has no time", alpha_index_state(_bix) == (7, None))
+        _bdb.execute("INSERT INTO meta VALUES ('built_at', '2026-12-08T05:15:13-0500')"); _bdb.commit(); _bdb.close()
+        check("alpha index: chunks and build time", alpha_index_state(_bix) == (7, "2026-12-08T05:15:13-05:00"))
+        shutil.rmtree(os.path.dirname(_bix), ignore_errors=True)
         check("brain data names served", "brain_board" in DATA and "brain_activity" in DATA)
 
         _CACHE.pop("brain_board", None)
@@ -6418,8 +8709,8 @@ def self_test():
         old_inv, old_q = CFG["investments"], CFG["quotes"]
         CFG["investments"], CFG["quotes"] = os.path.join(tmp, "inv"), False
         try:
-            h1 = d_holdings()
-            h2 = d_holdings()
+            h1 = _holdings_build()
+            h2 = _holdings_build()
         finally:
             CFG["investments"], CFG["quotes"] = old_inv, old_q
         snaps = read_text(os.path.join(tmp, "inv", "snapshots.jsonl")).splitlines()
@@ -6439,13 +8730,55 @@ def self_test():
               and lb["violations"][0]["cards"] == ["TKT-9"])
         sg = suggest({"raw": "Solar panel voltage math", "keywords": ["solar", "voltage"]})
         sg2 = suggest({"raw": "Differential equations", "keywords": []})
-        check("suggest ids", sg["id"] == "S-1" and sg2["id"] == "S-2" and len(d_suggestions()["items"]) == 2)
+        check("suggest ids", sg["id"] == "S-1" and sg2["id"] == "S-2" and len(_suggestions_build()["items"]) == 2)
+        with _CACHE_LOCK:
+            _CACHE["suggestions"] = (time.time(), {"items": ["old"], "gen": _SUG_GEN[0]})
+        check("1.44.4 suggestions: a fresh cached list is served without a share read", d_suggestions()["items"] == ["old"])
+        with _CACHE_LOCK:
+            _CACHE["suggestions"] = (time.time(), {"items": ["old"], "gen": _SUG_GEN[0] - 1})
+        check("1.44.4 suggestions: a list older than the newest suggestion is read again (review r1)", d_suggestions()["items"] != ["old"])
+        suggest({"raw": "Cache drop check", "keywords": []})
+        check("1.44.4 suggestions: a new suggestion drops the cached list", "suggestions" not in _CACHE)
+        _sg_gen0 = _SUG_GEN[0]
+        _sg_real = _suggestions_read
+        _sg_calls = []
+
+        def _sg_racing():
+            _sg_calls.append(1)
+            if len(_sg_calls) == 1:
+                _SUG_GEN[0] += 1
+            return _sg_real()
+        globals()["_suggestions_read"] = _sg_racing
+        try:
+            _suggestions_build()
+        finally:
+            globals()["_suggestions_read"] = _sg_real
+        check("1.44.4 suggestions: a build overtaken by a new suggestion reads again (review r1)", len(_sg_calls) == 2 and _SUG_GEN[0] == _sg_gen0 + 1)
+        old_inv, old_q = CFG["investments"], CFG["quotes"]
+        CFG["investments"], CFG["quotes"] = os.path.join(tmp, "inv"), False
+        try:
+            with _CACHE_LOCK:
+                _CACHE["holdings"] = (time.time() - 3 * WARM_FEED_TTL, {"rows": [], "old": True})
+            check("1.44.4 holdings: a stale answer is served at once while it rebuilds", d_holdings().get("old") is True)
+            _hd = time.monotonic() + 30
+            while _warm_lock("holdings").locked() and time.monotonic() < _hd:
+                time.sleep(0.02)
+            check("1.44.4 holdings: the background rebuild lands", not _warm_lock("holdings").locked()
+                  and (_CACHE.get("holdings") or (0, {}))[1].get("total") == 100.0)
+        finally:
+            _hd = time.monotonic() + 30
+            while _warm_lock("holdings").locked() and time.monotonic() < _hd:
+                time.sleep(0.02)
+            CFG["investments"], CFG["quotes"] = old_inv, old_q
+            with _CACHE_LOCK:
+                _CACHE.pop("holdings", None)
         try:
             suggest({"raw": "", "keywords": []})
             check("empty suggestion refused", False)
         except ValueError:
             check("empty suggestion refused", True)
         check("catalog loads", isinstance(catalog(), list))
+        dispositions_self_test(check, tmp)
         gr = d_graph()
         os.makedirs(os.path.join(tmp, "sources", "text", "networking"))
         with open(os.path.join(tmp, "sources", "text", "networking", "a.md"), "w") as f:
@@ -6459,6 +8792,18 @@ def self_test():
         check("tree feed uses the warm cache", "brain_graph" in _WARM_LOCKS and isinstance(_bg, dict))
         _wb_src = inspect.getsource(warm_brain)
         check("warm_brain keeps the tree and knowledge feeds warm", "d_brain_graph" in _wb_src and "d_knowledge" in _wb_src)
+
+        _bb = os.path.join(HERE, "widgets", "brain-board")
+        _3v = {"three.module.js": "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341", "three.core.js": "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578"}
+        check("3D canopy: vendored three.js 0.187.0 files match the npm release", all(
+            os.path.isfile(os.path.join(_bb, "vendor", "three", f)) and hashlib.sha256(open(os.path.join(_bb, "vendor", "three", f), "rb").read()).hexdigest() == h
+            for f, h in _3v.items()) and os.path.isfile(os.path.join(_bb, "vendor", "three", "LICENSE-three.txt")))
+        _c3 = read_text(os.path.join(_bb, "canopy3d.js"), 200000)
+        _tj = read_text(os.path.join(_bb, "tree.js"), 400000)
+        check("3D canopy: no outside script source, loads the vendored module, desktop-only gate in both files",
+              not re.search(r"https?://", re.sub(r"(?s)/\*.*?\*/", "", _c3)) and '"/widgets/brain-board/vendor/three/three.module.js"' in _c3
+              and _c3.count("(min-width: 1024px) and (hover: hover) and (pointer: fine)") >= 2 and _tj.count("(min-width: 1024px) and (hover: hover) and (pointer: fine)") >= 2
+              and "prefers-reduced-motion" in _c3 and "canopy3d.js" in _tj)
 
         srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         port = srv.server_address[1]
@@ -6679,6 +9024,15 @@ def self_test():
             check("overlay: the upstream widget file wins", st == 200 and b"overlay-training" not in b)
             st, b = req("GET", "/static/tokens.css")
             check("overlay: the customer theme replaces tokens.css", st == 200 and b"#9B7DEB" in b)
+            st, b = req("GET", "/api/data/site")
+            check("overlay: the loading screen keeps the customer's trunk picture", st == 200 and json.loads(b)["data"]["light_tree"] is False)
+            _ovs = OVERLAY
+            with tempfile.TemporaryDirectory(prefix="conuco-empty-ov-") as _empty:
+                OVERLAY = os.path.realpath(_empty)
+                try:
+                    check("overlay: an empty overlay folder (dev, pre-prod) is not a customer logo", overlay_has_logo() is False)
+                finally:
+                    OVERLAY = _ovs
             st, b = req("GET", "/static/app.js")
             check("overlay: app.js cannot be replaced", st == 200 and b"overlay-app" not in b)
             st, b = req("GET", "/api/layout/current")
@@ -6852,6 +9206,32 @@ def self_test():
         st, b = req("POST", "/api/admin/promote", json.dumps({"from": "preprod", "to": "prod"}),
                     dict(W, Origin="http://127.0.0.1:%d" % (port + 1 if port < 65535 else port - 1)))
         check("a write from another site's origin is refused", st == 403)
+
+        global FRONTDOOR_PORT
+        fd_real = FRONTDOOR_PORT
+        fd_port = port + 1 if port < 65535 else port - 1
+        try:
+            FRONTDOOR_PORT = 0
+            st, b = req("GET", "/api/frontdoor/allow?path=/api/data/register", None, {"Host": "127.0.0.1"})
+            check("front door: with no CONUCO_FRONTDOOR_PORT the allow check does not exist", st != 204)
+            FRONTDOOR_PORT = fd_port
+            st, b = req("GET", "/api/frontdoor/allow?path=/api/data/register", None, {"Host": "127.0.0.1"})
+            check("front door: the allow check says yes when the sign-in gate lets the request through", st == 204)
+            st, b = req("GET", "/api/frontdoor/allow?path=/etc/passwd", None, {"Host": "127.0.0.1"})
+            check("front door: the allow check takes only /api/data/<name>", st == 400)
+            st, b = req("POST", "/api/admin/promote", json.dumps({"from": "dev", "to": "preprod"}),
+                        dict(W, Origin="http://127.0.0.1:%d" % fd_port, Host="127.0.0.1:%d" % fd_port))
+            check("front door: a write whose Origin and Host are the front door's passes the Origin check (not 403)",
+                  st != 403)
+            st, b = req("POST", "/api/admin/promote", json.dumps({"from": "dev", "to": "preprod"}),
+                        dict(W, Origin="http://127.0.0.1:%d" % fd_port))
+            check("front door: the front door's Origin with this server's own Host is refused", st == 403)
+            FRONTDOOR_PORT = 0
+            st, b = req("POST", "/api/admin/promote", json.dumps({"from": "dev", "to": "preprod"}),
+                        dict(W, Origin="http://127.0.0.1:%d" % fd_port))
+            check("front door: without the setting that Origin is still refused", st == 403)
+        finally:
+            FRONTDOOR_PORT = fd_real
         if EDITION == "tester":
             bm = _bridge()
             bm.NEUTRAL = False
@@ -7019,7 +9399,7 @@ def self_test():
               and hw_url("rdp", "w1", 3389) == "rdp://full%20address=s:w1:3389")
         check("hardware malformed entry refused", hw_validate({"id": "x"}, 0)[1] is not None)
 
-        check("lan cidr match", lan_client_ok("198.51.100.20", ["198.51.100.0/24"]) and not lan_client_ok("203.0.113.5", ["198.51.100.0/24"])
+        check("lan cidr match", lan_client_ok("198.51.100.20", ["198.51.100.0/24"]) and not lan_client_ok("198.51.113.5", ["198.51.100.0/24"])
               and lan_client_ok("::ffff:198.51.100.9", ["198.51.100.0/24"]) and not lan_client_ok("junk", ["198.51.100.0/24"]))
 
         gsaved, lsaved = dict(GRAFANA), dict(LAN)
@@ -7173,6 +9553,140 @@ def self_test():
             check("grafana lan wrong host 421, DELETE 403", greq("GET", "/", host="other.test")[0] == 421 and greq("DELETE", "/api/x")[0] == 403)
             check("grafana lan encoded traversal 404", greq("GET", "/public/%2e%2e/%2e%2e/etc/passwd")[0] == 404
                   and greq("GET", "/public/%252e%252e/x")[0] == 404)
+            bt = tempfile.mkdtemp(prefix="dash-blank-")
+            for nm, body in (("ascii", b" " * 100001), ("nbsp", "\u00a0".encode("utf-8") * 50001),
+                             ("em-space", "\u2003".encode("utf-8") * 33334)):
+                bp = os.path.join(bt, nm + ".md")
+                with open(bp, "wb") as f_blank:
+                    f_blank.write(body)
+                check("tile tail: a %s-blank file longer than the window gives no lines" % nm,
+                      _bi_lines(bp, newest=True) == [])
+            for nm, body, want in (("long entry, then a Unicode-blank line", b"- " + b"x" * 100500 + "\n\u00a0".encode("utf-8"), ["x" * 300]),
+                                   ("long entry, then a rule", b"- " + b"x" * 100500 + b"\n---\n", ["x" * 300]),
+                                   ("long entry, then a short one", b"x" * 100500 + b"\n- newest\n", ["newest"]),
+                                   ("blank line longer than the window, then a heading", b" " * 100500 + b"\n# Heading\n", []),
+                                   ("blank line longer than the window, then a rule", b" " * 100500 + b"\n---\n", []),
+                                   ("heading longer than the window", b"# " + b"x" * 100500 + b"\n", []),
+                                   ("entry longer than both windows", b"- " + b"x" * 1000500 + b"\n", []),
+                                   ("line that starts exactly on the window", b"- old\n- " + b"y" * 99997 + b"\n", ["y" * 300]),
+                                   ("stray byte at the start", b"\x80- damaged\n", []),
+                                   ("stray byte exactly on the window", b"- old\n\x80" + b"y" * 99998 + b"\n", ["old"]),
+                                   ("bad bytes only", b"\xff\xfe", []),
+                                   ("bad line after a good one", b"- good\n- b\xffd\n", ["good"])):
+                bp = os.path.join(bt, nm + ".md")
+                with open(bp, "wb") as f_blank:
+                    f_blank.write(body)
+                check("tile tail: %s: only whole, readable entries show" % nm,
+                      _bi_lines(bp, newest=True) == want)
+            lq_now = datetime.datetime.now(datetime.timezone.utc)
+            lq_at = lq_now - datetime.timedelta(minutes=40)
+            lq = {"at": lq_at.isoformat(), "next_due_at": (lq_at + datetime.timedelta(minutes=45)).isoformat(),
+                  "models": {"alpha": {"done_60m": 38, "failed_60m": 0, "idle_min": 1},
+                             "beta": {"done_60m": 0, "failed_60m": 19, "idle_min": 158}}, "alert": None}
+
+            def lqt(d, at=lq_at, now=lq_now):
+                return local_queue_settle(_tile("localq", "areas", "x", "y", "#"), d, at, "f", now)
+            t1, t2 = lqt(lq), lqt(dict(lq, alert="queue silent 30 min"))
+            t2b, t2c = lqt(dict(lq, model_alert="beta down")), lqt(dict(lq, recovery_request={"id": "r1"}))
+            t3 = lqt(dict(lq, models={"alpha": {"done_60m": 3, "failed_60m": 0}}))
+            edge = lq_at + datetime.timedelta(minutes=60)
+            t_at = lqt(lq, now=edge)
+            t_after = lqt(lq, now=edge + datetime.timedelta(seconds=1))
+            young = lq_now - datetime.timedelta(minutes=10)
+            t_young = lqt(dict(lq, next_due_at=(young - datetime.timedelta(minutes=20)).isoformat()), at=young)
+            t4 = lqt(dict(lq, next_due_at=(lq_at + datetime.timedelta(hours=5)).isoformat()),
+                     now=lq_at + datetime.timedelta(hours=2, seconds=1))
+            t5 = lqt(dict(lq, models={}))
+            t6 = lqt(dict(lq, models={"beta": None}))
+            t7 = lqt(dict(lq, models={"beta": {"done_60m": 1, "failed_60m": "x"}}))
+            check("local queue tile: colours (failed amber; alert, model alert, recovery request red; clean green)",
+                  t1["value"] == 19 and t1["colour"] == "amber" and t1["state"] == "live" and t2["colour"] == "red"
+                  and t2b["colour"] == "red" and t2c["colour"] == "red" and t3["colour"] == "green" and t3["value"] == 0)
+            t_half = lqt(lq, now=edge + datetime.timedelta(seconds=0.5))
+            t_zero = lqt(dict(lq, next_due_at=(lq_at - datetime.timedelta(minutes=20)).isoformat()))
+            check("local queue tile: half a second past the expiry is stale; an expiry of 0 stays 0",
+                  t_half["state"] == "stale" and t_zero["max_age_s"] == 0 and t_zero["state"] == "stale")
+            check("local queue tile: live through next_due_at + 15 min, stale one second later; capped at 2 h; "
+                  "a young reading past its own due time is stale",
+                  t_at["state"] == "live" and t_after["state"] == "stale" and t4["state"] == "stale"
+                  and t_young["state"] == "stale" and t1["max_age_s"] == 3600)
+            check("local queue tile: no models, a null model or a non-number count is No data, never green",
+                  t5["state"] == t6["state"] == t7["state"] == "nodata" and t6["value"] is None)
+            js = read_text(os.path.join(HERE, "static", "app.js"))
+            m_js = re.search(r"  function sbTileState\(t, nowMs, pageMaxAge\) \{.*?\n  \}\n", js, re.S)
+            js_ok = None
+            if m_js and os.path.exists("/usr/bin/osascript"):
+                base = datetime.datetime(2026, 12, 2, 12, 0, 0, 800000, tzinfo=datetime.timezone.utc)
+                t_rend = local_queue_settle(_tile("localq", "areas", "x", "y", "#"),
+                                            dict(lq, at=base.isoformat(), next_due_at=(base + datetime.timedelta(minutes=45)).isoformat()),
+                                            base, "f", base + datetime.timedelta(minutes=40))
+                ms = lambda d: int(d.timestamp() * 1000)
+                dl = base + datetime.timedelta(minutes=60)
+                cases = [
+                    [t_rend, ms(base + datetime.timedelta(minutes=40)), 900, "live"],
+                    [{"state": "live", "data_at": t_rend["data_at"]}, ms(base + datetime.timedelta(minutes=40)), 900, "stale"],
+                    [t_rend, ms(dl) - 500, 900, "live"],
+                    [t_rend, ms(dl) + 500, 900, "stale"],
+                    [dict(t_rend, expires_at=base.isoformat(timespec="milliseconds")), ms(base) + 1000, 900, "stale"]]
+                prog = m_js.group(0) + "\nvar c = " + json.dumps(cases) + ";\nJSON.stringify(c.map(function (x) { return sbTileState(x[0], x[1], x[2]).state === x[3]; }));"
+                try:
+                    out_js = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", prog], capture_output=True,
+                                            text=True, timeout=30).stdout.strip()
+                    js_ok = json.loads(out_js) == [True] * len(cases)
+                except Exception:
+                    js_ok = False
+            check("local queue tile: the page's own state rule (run in JavaScript): a 40-minute queue reading stays Live, "
+                  "an equally old ordinary tile is Stale, live 0.5 s before the exact expiry and stale 0.5 s after, "
+                  "zero expiry stale after 1 s", m_js is not None and js_ok is not False)
+
+            m_core = re.search(r"  function runsCore\(\) \{.*?\n  \}\n", js, re.S)
+            core_ok = None
+            if m_core and os.path.exists("/usr/bin/osascript"):
+                prog = m_core.group(0) + r"""
+var C = runsCore(), out = [];
+var wk = [{week: "11-23", week_of: "2026-11-23", by_service: {Claude: 4, Alpha: 2}},
+  {week: "11-30", week_of: "2026-11-30", by_service: {Claude: 10, Grok: 6, Alpha: 4, unknown: 5}},
+  {week: "12-07", week_of: "2026-12-07", by_service: {Claude: 6, Grok: 9, Beta: 3, script: 3, unknown: 1, Muse: 0}}];
+var g = C.weekGrid(wk, 6);
+out.push(g.models.join(",") === "Claude,Grok,Alpha,Beta,script,unknown");
+out.push(JSON.stringify(g.totals) === "[6,25,22]" && g.cell("Grok", 0) === 0 && g.local[2] === 6 && g.named[2] === 21);
+out.push(C.weekGrid(wk, 2).weeks.join(",") === "11-30,12-07" && C.weekGrid([null, 3].concat(wk), 6).weeks.length === 3);
+var h = C.headline(wk, new Date("2026-12-09T12:00:00").getTime());
+out.push(h.units === 22 && h.last === 25 && h.change === -12 && h.top === "Grok" && h.topUnits === 9 && h.day === 3 && h.partial === true && h.pace === 51 && h.paceChange === 105);
+out.push(Math.abs(h.localShare - 6 / 21) < 1e-9);
+out.push(C.headline([], 0).units === null && C.headline([], 0).top === null);
+out.push(C.where("Beta") === "local" && C.where("alpha") === "local" && C.where("Claude") === "cloud" && C.where("unknown") === "not named");
+out.push(C.color("Claude").indexOf("var(--ds-series-1,") === 0 && C.color("Brandnew").indexOf("var(--ds-series-other") === 0 && C.color("", 1).indexOf("var(--ds-series-2,") === 0);
+out.push(C.incidentType("Expected-jobs check alerts 2026-12-09 (TKT-1498)") === "Expected-jobs check alerts" && C.incidentType("Outage recoveries 2026-12-05") === "Outage recoveries" && C.incidentType("Incident: fence failed ()") === "Incident: fence failed");
+var now = new Date("2026-12-09T12:00:00").getTime();
+var gi = C.groupIncidents([{at: "2026-12-09T08:35:08-05:00", title: "Expected-jobs check alerts 2026-12-09 (TKT-1498)", card: "TKT-1498"},
+  {at: "2026-12-04T17:05:30-05:00", title: "Expected-jobs check alerts 2026-12-04 (TKT-1498)", card: "TKT-1498"},
+  {at: "2026-12-07T08:12:16-05:00", title: "Outage recoveries 2026-12-07"}, {at: "bad", title: "Outage recoveries 2026-11-01"},
+  {at: "2026-11-20T08:00:00-05:00", title: "Fleet health alerts 2026-11-20 (TKT-1856)"}], now);
+out.push(gi.length === 3 && gi[0].type === "Expected-jobs check alerts" && gi[0].week === 1 && gi[0].last7 === 2 && gi[0].total === 2);
+out.push(gi[1].type === "Outage recoveries" && gi[1].total === 2 && gi[1].week === 1 && gi[2].week === 0 && gi[2].last7 === 0);
+var a1 = C.age(new Date(now - 600000).toISOString(), now, 1800), a2 = C.age(new Date(now - 7200000).toISOString(), now, 1800), a3 = C.age(null, now);
+out.push(a1.stale === false && a1.text === "10 min ago" && a2.stale === true && a2.text === "2 h ago" && a3.stale === true);
+out.push(C.when("2026-12-09T08:35:08", now).indexOf("Wed") === 0 && C.when("2026-12-02T08:35:08", now).indexOf("Dec 2") === 0 && C.when("x", now) === "");
+JSON.stringify(out);"""
+                try:
+                    out_c = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", prog], capture_output=True,
+                                           text=True, timeout=30).stdout.strip()
+                    core_ok = json.loads(out_c)
+                except Exception:
+                    core_ok = False
+            check("runs core (run in JavaScript): models grouped cloud, local, not named; weekly totals, local share; headline "
+                  "this week vs last with a partial week; incidents grouped by type with week and 7-day counts; age and "
+                  "staleness; local times in words: %s" % core_ok, m_core is not None and (core_ok is None or core_ok == [True] * 13))
+            cs = containers_summary({"a": 0.9, "b": 0.2, "c": 0.1, "d": 0.05, "e": 0.01, "f": 0.0, "g": 0.0},
+                                    {"a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "f": 300, "g": 1}, 1000,
+                                    {n: [[0, 0.1], [300, 0.2]] for n in "abcdefg"}, None)
+            check("containers: top three by CPU plus any over a threshold; history is the top five and other",
+                  cs["shown"] == ["a", "b", "c", "f"] and cs["over"] == ["a", "f"]
+                  and [h["name"] for h in cs["cpu_hist"]] == ["a", "b", "c", "d", "e", "other"]
+                  and cs["cpu_hist"][-1]["points"] == [[0, 0.2], [300, 0.4]] and cs["mem_hist"] == [])
+            check("containers: no memory total leaves the share empty, not zero",
+                  containers_summary({"a": 0.1}, {"a": 5}, None)["rows"][0]["mem_share"] is None)
             check("grafana lan off-site redirect not passed on", greq("GET", "/d/conuco-shop/redira")[0] == 302
                   and greq("GET", "/d/conuco-shop/redira")[2] is None and greq("GET", "/d/conuco-shop/redirb")[2] is None
                   and greq("GET", "/d/conuco-shop/redirc")[2] == "/d/conuco-shop/shop")
@@ -7301,11 +9815,236 @@ def self_test():
         LAN["clients"] = []
         check("lan off unless fully configured", start_lan() is None)
         LAN.clear(); LAN.update(saved)
+
+        msaved = dict(MOBILE)
+        try:
+            base_cfg = dict(MOBILE, addr="100.64.0.1", hosts=["host.example.ts"], cert="c", key="k", clients=["100.64.0.0/10"])
+            check("phone view: a tailnet address is accepted", mobile_problem(base_cfg) == "")
+            envf = os.path.join(tmp, "dashboard-mobile.env")
+            with open(envf, "w") as f:
+                f.write("# saved by phone-setup.sh\nCONUCO_DASHBOARD_MOBILE_ADDR=100.64.0.1\nCONUCO_DASHBOARD_MOBILE_HOSTS=host.example.ts,100.64.0.1\n")
+            os.chmod(envf, 0o600)
+            got, why = mobile_env_file(envf, environ={})
+            got2, _ = mobile_env_file(envf, environ={"CONUCO_DASHBOARD_MOBILE_ADDR": "100.64.0.9"})
+            os.chmod(envf, 0o666)
+            got3, why3 = mobile_env_file(envf, environ={})
+            os.chmod(envf, 0o600)
+            with open(envf, "a") as f:
+                f.write("PATH=/tmp\n")
+            got4, why4 = mobile_env_file(envf, environ={})
+            check("phone settings file: read when the environment sets none; others-writable or foreign keys refuse it all",
+                  got.get("CONUCO_DASHBOARD_MOBILE_ADDR") == "100.64.0.1" and why == "" and got2 == {}
+                  and got3 == {} and "refused" in why3 and got4 == {} and "refused" in why4
+                  and mobile_env_file(os.path.join(tmp, "none.env"), environ={}) == ({}, ""))
+            check("phone view: never on the home network or every address",
+                  "not a tailnet" in mobile_problem(dict(base_cfg, addr="198.51.100.32"))
+                  and "not a tailnet" in mobile_problem(dict(base_cfg, addr="0.0.0.0"))
+                  and "outside the tailnet" in mobile_problem(dict(base_cfg, clients=["198.51.0.0/16"]))
+                  and "outside the tailnet" in mobile_problem(dict(base_cfg, clients=["100.64.0.0/10", "0.0.0.0/0"])))
+            check("phone view: off unless configured", mobile_problem(dict(base_cfg, cert="")) == "not configured"
+                  and mobile_problem(dict(base_cfg, port=8778, enrol_port=8778)).startswith("the three"))
+            MOBILE.update({"addr": "", "cert": ""})
+            check("phone view: start refuses without settings", start_mobile() is False and MOBILE_STATE.get("dashboard") == "off")
+            man = json.load(open(os.path.join(HERE, "static", "manifest.webmanifest")))
+            sizes = {}
+            for ic in man.get("icons", []):
+                with open(os.path.join(HERE, ic["src"].lstrip("/")), "rb") as f:
+                    head = f.read(24)
+                sizes[ic["src"]] = (head[:8] == b"\x89PNG\r\n\x1a\n", int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big"), ic["sizes"])
+            check("phone app manifest is installable (name, standalone, start inside scope, 192 and 512 PNG icons, maskable)",
+                  man.get("name") and man.get("short_name") and man.get("display") == "standalone"
+                  and man.get("start_url", "").startswith(man.get("scope", "/"))
+                  and all(ok and "%dx%d" % (w, h) == sz for ok, w, h, sz in sizes.values())
+                  and {"192x192", "512x512"} <= {v[3] for v in sizes.values()}
+                  and any(ic.get("purpose") == "maskable" for ic in man["icons"]))
+            swtext = open(os.path.join(HERE, "static", "sw.js")).read()
+            check("phone app service worker shell matches this version and never stores /api/",
+                  ('"conuco-shell-%s"' % VERSION) in swtext and 'indexOf("/api/") === 0' in swtext)
+            idx = open(os.path.join(HERE, "static", "index.html")).read()
+            check("phone app index links the manifest and the home-screen icon",
+                  'rel="manifest" href="/manifest.webmanifest"' in idx and 'rel="apple-touch-icon"' in idx)
+            MOBILE.update({"clients": ["127.0.0.0/8"], "hosts": ["phone.test"]})
+            msrv = ThreadingHTTPServer(("127.0.0.1", 0), MobileHandler)
+            threading.Thread(target=msrv.serve_forever, daemon=True).start()
+
+            def mreq(method, path, host="phone.test", port=None):
+                c = http.client.HTTPConnection("127.0.0.1", port or msrv.server_address[1], timeout=10)
+                c.request(method, path, body=b"{}" if method == "POST" else None, headers={"Host": host})
+                r = c.getresponse(); b = r.read(); c.close()
+                return r.status, r.getheader("Content-Type") or "", b, r.getheader("Content-Security-Policy") or ""
+            try:
+                st, ct, b, csp = mreq("GET", "/")
+                check("phone view serves the app page with the manifest", st == 200 and b'rel="manifest"' in b)
+                check("phone view frames only its own Grafana port", ("https://phone.test:%d" % MOBILE["grafana_port"]) in csp)
+                st, ct, b, _ = mreq("GET", "/manifest.webmanifest")
+                check("phone view serves the manifest as a web app manifest", st == 200 and ct.startswith("application/manifest+json"))
+                st, ct, b, _ = mreq("GET", "/sw.js")
+                check("phone view serves the service worker as JavaScript", st == 200 and ct.startswith("text/javascript"))
+                check("phone view serves the icons", all(mreq("GET", ic["src"])[0] == 200 for ic in man["icons"])
+                      and mreq("GET", "/static/apple-touch-icon.png")[0] == 200)
+                check("phone view: health and allowed data served", mreq("GET", "/healthz")[0] == 200 and mreq("GET", "/api/data/freeze")[0] == 200)
+                check("phone view: writes, blocked data and other hosts refused",
+                      mreq("POST", "/api/approve")[0] == 403 and mreq("GET", "/api/data/mobile")[0] == 403
+                      and mreq("GET", "/api/data/holdings")[0] == 403 and mreq("GET", "/api/console/status")[0] == 403
+                      and mreq("GET", "/healthz", host="host.example.hq")[0] == 421)
+
+                def mpost(path, origin="https://phone.test:%d" % MOBILE["port"], conuco="1", body=b"{}"):
+                    c = http.client.HTTPConnection("127.0.0.1", msrv.server_address[1], timeout=10)
+                    hd = {"Host": "phone.test", "Content-Type": "application/json"}
+                    if origin:
+                        hd["Origin"] = origin
+                    if conuco:
+                        hd["X-Conuco"] = conuco
+                    c.request("POST", path, body=body, headers=hd)
+                    r = c.getresponse(); rb = r.read(); c.close()
+                    return r.status, rb
+
+                st, rb = mpost("/api/bridge/upscale-sent", body=b'{"id": "u-x"}')
+                check("phone view: the Upscaler's writes pass the phone gates (refused only by the write itself)",
+                      st == (400 if "/api/bridge/upscale-sent" in SITE_WRITES and LOCAL_MODELS else 404) and b"phone" not in rb and b"origin" not in rb)
+                check("phone view: an Upscaler write from another origin, with none, or without X-Conuco is refused",
+                      mpost("/api/bridge/upscale-sent", origin="https://evil.test:%d" % MOBILE["port"])[0] == 403
+                      and mpost("/api/bridge/upscale-sent", origin="http://phone.test:%d" % MOBILE["port"])[0] == 403
+                      and mpost("/api/bridge/upscale-sent", origin="")[0] == 403
+                      and mpost("/api/bridge/upscale-sent", conuco="")[0] == 403)
+                check("phone view: every other write is still refused, with the right origin too",
+                      all(mpost(w)[0] == 403 for w in ("/api/bridge/save", "/api/bridge/task", "/api/shadow/reveal", "/api/approve",
+                                                       "/api/killswitch/set", "/api/intake/save", "/api/launch")))
+                check("phone view: the Upscaler feed is served when local models are on; the LAN view still refuses it",
+                      mreq("GET", "/api/data/handoffs")[0] == (200 if "handoffs" in DATA else 403)
+                      and not LanHandler.lan_route_ok(None, "/api/data/handoffs") and mreq("GET", "/api/data/bridge")[0] == 403)
+
+
+                gate_mobile_real = MOBILE_GATE
+                MOBILE_GATE = _auth.Gate(_auth.Store(os.path.join(tmp, "phone-acct", "accounts.json")), _auth.Sessions(),
+                                         lambda ip: False, secure=True)
+                try:
+                    def mcall(method, path, cookie="", body=None, origin="https://phone.test:%d" % MOBILE["port"]):
+                        c = http.client.HTTPConnection("127.0.0.1", msrv.server_address[1], timeout=20)
+                        hd = {"Host": "phone.test", "Content-Type": "application/json", "X-Conuco": "1"}
+                        if origin:
+                            hd["Origin"] = origin
+                        if cookie:
+                            hd["Cookie"] = cookie
+                        c.request(method, path, body=body if body is not None else (b"{}" if method != "GET" else None), headers=hd)
+                        r = c.getresponse(); rb = r.read(); c.close()
+                        return r.status, rb, r.getheader("Set-Cookie") or "", r.getheader("Location") or ""
+                    said = []
+                    pw = "phone pass for tests 1"
+                    rc_dry = phone_accounts_cli("add", "owner1", dry=True, ask=lambda q: pw, out=said.append)
+                    check("phone accounts: a dry run changes nothing and the view stays read-only",
+                          rc_dry == 0 and not os.path.exists(MOBILE_GATE.store.path) and mcall("GET", "/api/data/holdings")[0] == 403)
+                    rc_bad = phone_accounts_cli("add", "owner1", ask=(lambda it: (lambda q: next(it)))(iter([pw, pw + "x"])), out=said.append)
+                    rc = phone_accounts_cli("add", "owner1", ask=lambda q: pw, out=said.append)
+                    mode = os.stat(MOBILE_GATE.store.path).st_mode & 0o777
+                    check("phone accounts: differing passwords refused; the account is created owner-only (0600)",
+                          rc_bad == 2 and rc == 0 and mode == 0o600 and MOBILE_GATE.store.public()[0]["role"] == "owner")
+                    st, rb, ck, loc = mcall("GET", "/")
+                    check("phone full mode: without a session the page goes to sign-in, data and writes answer 401",
+                          st == 303 and loc == "/login" and mcall("GET", "/api/data/freeze")[0] == 401
+                          and mcall("POST", "/api/approve")[0] == 401 and mcall("POST", "/api/bridge/upscale-sent")[0] == 401)
+                    check("phone full mode: the sign-in page and the app install files answer without a session",
+                          mcall("GET", "/login")[0] == 200 and mcall("GET", "/manifest.webmanifest")[0] == 200
+                          and mcall("GET", "/static/icon-192.png")[0] == 200 and mcall("GET", "/api/auth/state")[0] == 200)
+                    st_bad = mcall("POST", "/api/auth/login", body=json.dumps({"name": "owner1", "password": "wrong one here"}).encode())[0]
+                    st_org = mcall("POST", "/api/auth/login", body=json.dumps({"name": "owner1", "password": pw}).encode(),
+                                   origin="https://evil.test:%d" % MOBILE["port"])[0]
+                    st, rb, ck, _ = mcall("POST", "/api/auth/login", body=json.dumps({"name": "owner1", "password": pw}).encode())
+                    cookie = ck.split(";")[0]
+                    check("phone full mode: wrong password 401, other origin 403, sign-in sets an HttpOnly Secure Strict cookie",
+                          st_bad == 401 and st_org == 403 and st == 200 and "Secure" in ck and "HttpOnly" in ck and "SameSite=Strict" in ck)
+                    st_h = mcall("GET", "/api/data/holdings", cookie)[0]
+                    st_w, rb_w, _, _ = mcall("POST", "/api/bridge/save", cookie)
+                    st_x = mcall("POST", "/api/bridge/save", cookie, origin="https://evil.test:%d" % MOBILE["port"])[0]
+                    check("phone full mode: signed in, local-only data is served and control-plane writes are taken (other origin still 403)",
+                          st_h not in (401, 403) and mcall("GET", "/api/data/freeze", cookie)[0] == 200
+                          and st_w != 403 and b"only on this machine" not in rb_w and b"read-only" not in rb_w and st_x == 403)
+                    check("phone full mode: a forged cookie is refused",
+                          mcall("GET", "/api/data/freeze", "conuco_session=" + "A" * 40)[0] == 401)
+                    os.chmod(MOBILE_GATE.store.path, 0o644)
+                    check("phone full mode: an account file others can read never turns full mode on",
+                          mcall("GET", "/api/data/holdings", cookie)[0] == 403)
+                    os.chmod(MOBILE_GATE.store.path, 0o600)
+                    rc_off = phone_accounts_cli("off", out=said.append)
+                    check("phone accounts: off moves the file aside and the view is read-only plus the Upscaler again",
+                          rc_off == 0 and not os.path.exists(MOBILE_GATE.store.path)
+                          and mcall("GET", "/api/data/holdings", cookie)[0] == 403 and mcall("POST", "/api/approve", cookie)[0] == 403)
+                    rc_again = phone_accounts_cli("add", "owner1", ask=lambda q: pw, out=said.append)
+                    check("phone accounts: turned on again, a session from before off is refused (Gemini review M4)",
+                          rc_again == 0 and mcall("GET", "/api/data/freeze", cookie)[0] == 401)
+                    st_un, rb_un, _, _ = mcall("GET", "/api/auth/state")
+                    check("phone full mode: the open sign-in state names no account and no session",
+                          st_un == 200 and json.loads(rb_un).get("name") is None and json.loads(rb_un).get("signed_in") is False
+                          and b"owner1" not in rb_un)
+                    os.unlink(MOBILE_GATE.store.path)
+                    os.symlink(os.path.join(tmp, "phone-acct", "elsewhere.json"), MOBILE_GATE.store.path)
+                    with open(os.path.join(tmp, "phone-acct", "elsewhere.json"), "w") as f:
+                        json.dump({"accounts": {"x": {"role": "owner", "hash": "h"}}}, f)
+                    os.chmod(os.path.join(tmp, "phone-acct", "elsewhere.json"), 0o600)
+                    check("phone full mode: an account file that is a link never turns full mode on",
+                          mcall("GET", "/api/data/holdings")[0] == 403)
+                    os.unlink(MOBILE_GATE.store.path)
+                finally:
+                    MOBILE_GATE = gate_mobile_real
+                MOBILE["clients"] = ["100.64.0.0/10"]
+                st, ct, b, _ = mreq("GET", "/healthz")
+                check("phone view: a client outside the tailnet is refused", st == 403 and b"private network" in b)
+            finally:
+                msrv.shutdown()
+            capem = "-----BEGIN CERTIFICATE-----\n" + base64.b64encode(b"conuco test root " * 8).decode() + "\n-----END CERTIFICATE-----\n"
+            cafile = os.path.join(tmp, "mobile-ca.crt")
+            with open(cafile, "w") as f:
+                f.write("junk before\n" + capem)
+            MOBILE.update({"clients": ["127.0.0.0/8"], "hosts": ["phone.test"], "ca": cafile})
+            esrv = ThreadingHTTPServer(("127.0.0.1", 0), EnrolHandler)
+            threading.Thread(target=esrv.serve_forever, daemon=True).start()
+            try:
+                ep = esrv.server_address[1]
+                st, ct, b, _ = mreq("GET", "/", port=ep)
+                fp = ca_fingerprint(capem)
+                check("enrolment page shows the fingerprint and both phone guides",
+                      st == 200 and fp.encode() in b and b"Certificate Trust Settings" in b and b"CA certificate" in b and b"Add to Home Screen" in b)
+                st, ct, b, _ = mreq("GET", "/conuco-ca.crt", port=ep)
+                check("enrolment hands out the root certificate only", st == 200 and ct.startswith("application/x-x509-ca-cert")
+                      and b == capem.encode() and b"junk" not in b)
+                st, ct, b, _ = mreq("GET", "/conuco-ca.mobileconfig", port=ep)
+                prof = plistlib.loads(b)
+                check("enrolment Apple profile installs one root certificate",
+                      st == 200 and ct.startswith("application/x-apple-aspen-config") and prof["PayloadType"] == "Configuration"
+                      and [x["PayloadType"] for x in prof["PayloadContent"]] == ["com.apple.security.root"]
+                      and prof["PayloadContent"][0]["PayloadContent"] == ssl.PEM_cert_to_DER_cert(capem))
+                check("enrolment serves nothing else", mreq("GET", "/api/data/freeze", port=ep)[0] == 404
+                      and mreq("GET", "/static/app.js", port=ep)[0] == 404 and mreq("POST", "/", port=ep)[0] == 405
+                      and mreq("GET", "/", host="evil.test", port=ep)[0] == 421)
+                MOBILE["clients"] = ["100.64.0.0/10"]
+                check("enrolment refuses clients outside the tailnet", mreq("GET", "/conuco-ca.crt", port=ep)[0] == 403)
+            finally:
+                esrv.shutdown()
+            mh = os.path.join(tmp, "mobile-home")
+            os.makedirs(mh)
+            with open(os.path.join(mh, "state.json"), "w") as f:
+                json.dump({"on": False}, f)
+            mh_real, MOBILE_HOME = MOBILE_HOME, mh
+            _CACHE.pop("mobile", None)
+            try:
+                off = d_mobile()
+                with open(os.path.join(mh, "state.json"), "w") as f:
+                    json.dump({"on": True, "addr": "127.0.0.1", "port": 9, "names": ["phone.test"]}, f)
+                _CACHE.pop("mobile", None)
+                down = d_mobile()
+            finally:
+                MOBILE_HOME = mh_real
+                _CACHE.pop("mobile", None)
+            check("phone feed: off is grey with how to turn it on; on but not answering is red",
+                  off["state"] == "grey" and "phone-setup.sh" in off["turn_on"] and down["state"] == "red" and down["live"]["ok"] is False)
+        finally:
+            MOBILE.clear(); MOBILE.update(msaved)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
         si = sys.modules.get("conuco_site_intake")
         if si is not None and "si_real_sys" in locals():
             si.SYS, si.run_check = si_real_sys, si_real_check
+    release_cache_self_test(check)
     auth_self_test(check)
     bug_self_test(check)
     _adopter().self_test(check)
@@ -7319,7 +10058,73 @@ def self_test():
         print(("PASS " if ok else "FAIL ") + name)
     bad = [n for n, ok in results if not ok]
     print("%d/%d passed" % (len(results) - len(bad), len(results)))
+    JOURNAL_LOCK = live_journal_lock
     return 0 if not bad else 1
+
+
+def phone_accounts_cli(action, name="", dry=False, ask=None, out=None):
+    pass
+
+
+    import getpass
+    ask = ask or getpass.getpass
+    out = out or (lambda m: sys.stdout.write(m + "\n"))
+    store = MOBILE_GATE.store
+    path = store.path
+    try:
+        accts = store.public()
+    except Exception as error:
+        out("REFUSED: the phone account file cannot be read (%s)" % type(error).__name__)
+        return 3
+    if action == "list":
+        out("phone accounts in %s: %s" % (path, ", ".join("%s (%s)" % (x["name"], x["role"]) for x in accts) or "none"))
+        out("phone view: %s" % ("FULL dashboard, sign-in required" if accts else "read-only plus the Upscaler (no account)"))
+        return 0
+    if action == "off":
+        if not accts:
+            out("nothing to do: no phone accounts, the phone view is already read-only plus the Upscaler")
+            return 0
+        aside = path + ".off-" + time.strftime("%Y%m%dT%H%M%S")
+        if dry:
+            out("[dry run] would move %s to %s; the phone view would go back to read-only plus the Upscaler" % (path, aside))
+            return 0
+        os.replace(path, aside)
+        out("moved %s to %s; the phone view is read-only plus the Upscaler again (restart signs out open sessions)" % (path, aside))
+        return 0
+    if action not in ("add", "password") or not name:
+        out("usage: server.py --phone-account add NAME | password NAME | list | off  [--dry-run]")
+        return 2
+    name = name.strip().lower()
+    if not _auth.NAME_RE.match(name):
+        out("REFUSED: an account name is 2 to 32 of a-z, 0-9, dot, dash and underscore")
+        return 2
+    exists = any(x["name"] == name for x in accts)
+    if action == "add" and exists:
+        out("REFUSED: %s already exists; use password %s to change its password" % (name, name))
+        return 2
+    if action == "password" and not exists:
+        out("REFUSED: no phone account named %s" % name)
+        return 2
+    if dry:
+        out("[dry run] would %s phone account %s (owner) in %s, asking for the password twice here; %s" % (
+            "create" if action == "add" else "set a new password for", name, path,
+            "the phone view becomes the FULL dashboard behind sign-in" if not accts else "the phone view stays the full dashboard"))
+        return 0
+    pw = ask("New password for %s (at least %d characters): " % (name, _auth.MIN_PW_LEN))
+    if pw != ask("Same password again: "):
+        out("REFUSED: the two passwords differ; nothing changed")
+        return 2
+    try:
+        if action == "add":
+            store.add(name, pw, "owner")
+        else:
+            store.set_password(name, pw)
+    except (ValueError, PermissionError) as error:
+        out("REFUSED: %s; nothing changed" % error)
+        return 2
+    out("%s phone account %s. The phone view is now the full dashboard: sign in on the phone or the MacBook with this name."
+        % ("created" if action == "add" else "new password set for", name))
+    return 0
 
 
 def main(argv=None):
@@ -7327,9 +10132,14 @@ def main(argv=None):
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--catalog", action="store_true")
     ap.add_argument("--port", type=int, default=CFG["port"])
+    ap.add_argument("--phone-account", nargs="+", metavar=("ACTION", "NAME"),
+                    help="add NAME | password NAME | list | off: the phone view's sign-in accounts (1.42.0)")
+    ap.add_argument("--dry-run", action="store_true", help="with --phone-account: say what would change, change nothing")
     a = ap.parse_args(argv)
     if a.self_test:
         return self_test()
+    if a.phone_account:
+        return phone_accounts_cli(a.phone_account[0], (a.phone_account[1:] or [""])[0], dry=a.dry_run)
     if a.catalog:
         if OVERLAY or not LOCAL_MODELS:
             sys.stderr.write("--catalog rebuilds the upstream catalog: unset CONUCO_OVERLAY and CONUCO_LOCAL_MODELS\n")
@@ -7353,7 +10163,14 @@ def main(argv=None):
     else:
         warm_cards()
         warm_brain()
+        try:
+            kept = journal_flush_pending(nas("journal", "writes.jsonl"))
+            if kept:
+                sys.stderr.write("%s %d kept board journal lines still waiting\n" % (iso(), kept))
+        except OSError as error:
+            sys.stderr.write("%s kept board journal lines not written: %s\n" % (iso(), type(error).__name__))
     start_lan()
+    start_mobile()
     srv = ThreadingHTTPServer((CFG["host"], a.port), Handler)
     sys.stderr.write("%s Conuco dashboard %s, %s site, on http://%s:%d\n" % (iso(), VERSION, SITE["label"], CFG["host"], a.port))
     srv.serve_forever()

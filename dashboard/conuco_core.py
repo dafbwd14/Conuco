@@ -57,8 +57,8 @@ MENU = [
               {"id": "branding", "label": "Branding"}, {"id": "killswitch", "label": "Kill switch"},
               {"id": "setup", "label": "Edit intake"}, {"id": "intake", "label": "Customer intake"},
               {"id": "friends", "label": "Friends onboarding"}, {"id": "sites", "label": "Sites"},
-              {"id": "updates", "label": "Updates"}, {"id": "accounts", "label": "Sign-in accounts"},
-              {"id": "bugreport", "label": "Report a bug"}]},
+              {"id": "updates", "label": "Updates"}, {"id": "phone", "label": "Phone app"},
+              {"id": "accounts", "label": "Sign-in accounts"}, {"id": "bugreport", "label": "Report a bug"}]},
 ]
 
 
@@ -100,7 +100,7 @@ ADOPTER_MENU = [
               {"id": "killswitch", "label": "Kill switch"}, {"id": "onboarding", "label": "Integrations and keys"},
               {"id": "bridge", "label": "AI bridge"}, {"id": "branding", "label": "Branding"},
               {"id": "intake", "label": "Customer intake"}, {"id": "friends", "label": "Friends onboarding"},
-              {"id": "sites", "label": "Sites"}, {"id": "updates", "label": "Updates"},
+              {"id": "sites", "label": "Sites"}, {"id": "updates", "label": "Updates"}, {"id": "phone", "label": "Phone app"},
               {"id": "accounts", "label": "Sign-in accounts"}, {"id": "backups", "label": "Backups and updates"},
               {"id": "bugreport", "label": "Report a bug"}]},
 ]
@@ -133,7 +133,7 @@ def menu_for(tabs, menu=None):
 
 
 OWNER_ONLY_TABS = {"releases", "sites", "updates"}
-ADMIN_TABS = {"accounts", "roles", "guardrails", "onboarding", "bridge", "branding", "killswitch", "setup", "infra", "jobs"}
+ADMIN_TABS = {"accounts", "roles", "guardrails", "onboarding", "bridge", "branding", "killswitch", "setup", "infra", "jobs", "phone"}
 
 ROLES = {
     "owner": {"label": "Owner", "product": "core", "scope": "everything",

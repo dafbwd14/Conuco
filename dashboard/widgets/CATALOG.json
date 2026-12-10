@@ -589,9 +589,30 @@
   "entry": "widget.js"
  },
  {
+  "id": "behavior-dispositions",
+  "title": "Dispositions",
+  "version": "1.0.0",
+  "page": "farm",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 5
+  },
+  "refresh_s": 300,
+  "data": [
+   "dispositions"
+  ],
+  "entry": "widget.js",
+  "description": "The four labels on Farm behavior findings and use cases (UBA directive 4): how many carry each label, how many wait for one, what needs a look, the labels by detector, this week's tuning proposals and the nine-to-four Behavior Log map. Counts first; rows open in the details panel, five at most. Read only: a label is set on the home server with dispositions.py set.",
+  "pages": [
+   "farm",
+   "health-summary"
+  ]
+ },
+ {
   "id": "brain-board",
   "title": "Brain instrument board",
-  "version": "1.6.7",
+  "version": "1.10.2",
   "page": "brain",
   "pages": [
    "home",
@@ -615,7 +636,7 @@
  {
   "id": "brain-catalog",
   "title": "Brain catalog",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "page": "brain",
   "pages": [
    "home",
@@ -631,7 +652,8 @@
    "brain_index",
    "brain_graph",
    "brain_activity",
-   "knowledge"
+   "knowledge",
+   "brain_today"
   ],
   "entry": "widget.js"
  },
@@ -654,23 +676,23 @@
  {
   "id": "brain-graph",
   "title": "Research roots",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "page": "brain",
   "tag": "internal",
   "size": {
    "w": 12,
    "h": 8
   },
-  "refresh_s": 3600,
+  "refresh_s": 1800,
   "data": [
-   "brain_rd"
+   "research_roots"
   ],
   "entry": "widget.js"
  },
  {
   "id": "brain-library",
   "title": "Indexing model: the library",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "page": "brain",
   "tag": "internal",
   "size": {
@@ -719,7 +741,7 @@
  {
   "id": "brain-repos",
   "title": "Repo matrix",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "page": "brain",
   "tag": "internal",
   "size": {
@@ -750,8 +772,8 @@
  },
  {
   "id": "brain-status",
-  "title": "Brain status",
-  "version": "1.1.0",
+  "title": "Farm Brain status",
+  "version": "1.1.1",
   "page": "brain",
   "tag": "internal",
   "size": {
@@ -818,9 +840,25 @@
   "description": "Guided sign-in for each cloud AI: you sign in on the provider's own page; nothing secret is kept here."
  },
  {
+  "id": "container-top",
+  "title": "Containers",
+  "version": "1.0.0",
+  "page": "status",
+  "tag": "internal",
+  "size": {
+   "w": 6,
+   "h": 5
+  },
+  "refresh_s": 60,
+  "data": [
+   "containers"
+  ],
+  "entry": "widget.js"
+ },
+ {
   "id": "conuco-console",
   "title": "Conuco Console",
-  "version": "1.2.0",
+  "version": "1.4.0",
   "page": "console",
   "tag": "internal",
   "size": {
@@ -870,7 +908,7 @@
    "core_intake"
   ],
   "entry": "widget.js",
-  "description": "Owner's onboarding tool. Fill it in together, or send the customer the answers file and import what comes back. Builds one instance config file and the system admin panels from it; deploy only on a passing discovery.",
+  "description": "the owner's onboarding tool. Fill it in together, or send the customer the answers file and import what comes back. Builds one instance config file and the system admin panels from it; deploy only on a passing discovery.",
   "pages": [
    "intake"
   ]
@@ -935,7 +973,7 @@
  {
   "id": "handoffs",
   "title": "Handoffs and shadow copies",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "page": "handoffs",
   "tag": "internal",
   "size": {
@@ -973,8 +1011,8 @@
  },
  {
   "id": "incident-timeline",
-  "title": "Incident timeline",
-  "version": "1.1.0",
+  "title": "Incidents",
+  "version": "2.0.0",
   "page": "status",
   "tag": "external",
   "size": {
@@ -1036,7 +1074,7 @@
    "killswitch"
   ],
   "entry": "widget.js",
-  "description": "One button stops everything this machine runs: runner actions (pushes, installs, commits, job starts) and every runner-managed launchd job. Jobs come back one at a time. Bots, email and cloud scheduled tasks are listed for the steps this switch cannot reach.",
+  "description": "One button stops everything the home server runs: runner actions (pushes, installs, commits, job starts) and every runner-managed launchd job. Jobs come back one at a time. Bots, email and cloud scheduled tasks are listed for the steps this switch cannot reach.",
   "pages": [
    "killswitch"
   ]
@@ -1103,7 +1141,7 @@
  },
  {
   "id": "metrics-grafana",
-  "title": "Metrics (Grafana)",
+  "title": "Shop metrics (Grafana)",
   "version": "1.2.0",
   "page": "status",
   "tag": "external",
@@ -1119,6 +1157,26 @@
   "pages": [
    "status",
    "health-summary"
+  ]
+ },
+ {
+  "id": "phone-access",
+  "title": "Phone app",
+  "version": "1.0.0",
+  "page": "phone",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 5
+  },
+  "refresh_s": 120,
+  "data": [
+   "mobile"
+  ],
+  "entry": "widget.js",
+  "description": "Phone app access over the instance's own private network: on or off, a live check over the tailnet, certificate days left and the last smoke test, summary first; the fingerprint, addresses and how to turn it on or off behind a click.",
+  "pages": [
+   "phone"
   ]
  },
  {
@@ -1372,17 +1430,18 @@
  {
   "id": "usage-cost",
   "title": "Usage and cost",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "page": "status",
   "tag": "external",
   "size": {
    "w": 12,
-   "h": 5
+   "h": 8
   },
   "refresh_s": 300,
   "data": [
    "usage",
-   "ollama"
+   "ollama",
+   "incidents"
   ],
   "entry": "widget.js",
   "pages": [

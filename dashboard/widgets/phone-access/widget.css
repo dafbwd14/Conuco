@@ -1,0 +1,9 @@
+
+.w-phone-access .w-muted { color: var(--muted); }
+.w-phone-access .w-head { margin: 0 0 10px; color: var(--text); }
+.w-phone-access .w-note { color: var(--muted); font-size: 12px; margin: 4px 0 0; line-height: 1.4; }
+.w-phone-access .w-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.w-phone-access .w-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; text-align: left; color: var(--text); font: inherit; cursor: pointer; }
+.w-phone-access .w-box:hover, .w-phone-access .w-box:focus-visible { border-color: var(--accent); }
+.w-phone-access .w-big { font-size: 20px; font-weight: 600; }
+.w-phone-access .w-head .dot { display: inline-block; vertical-align: middle; }

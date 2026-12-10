@@ -1,7 +1,7 @@
 {
  "id": "incident-timeline",
- "title": "Incident timeline",
- "version": "1.1.0",
+ "title": "Incidents",
+ "version": "2.0.0",
  "page": "status",
  "tag": "external",
  "size": {

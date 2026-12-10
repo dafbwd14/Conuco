@@ -21,7 +21,7 @@
       box.appendChild(out);
       top.insertBefore(box, clock);
       var va = document.querySelector(".viewas");
-      if (va) { va.style.display = "none"; }   // roles are enforced by the server now, not previewed
+      if (va) { va.style.display = "none"; }
     });
   });
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -110,12 +110,13 @@
   window.ConucoPickCards = {html: pkCards, wire: pkWire, collect: pkCollect};
   var page = (location.hash || "#home").slice(1) || "home";
   var timers = [];
-  var gen = 0;   // 1.38.2: bumped on every page change; a widget from an earlier page never draws into this one
+  var gen = 0;
 
   function api(name) {
     return fetch("/api/data/" + name, {cache: "no-store"}).then(function (r) { return r.json(); })
       .then(function (j) { if (!j.ok) { throw new Error(j.error || "error"); } return j.data; });
   }
+  var APPROVE_BUSY = {};
   function post(path, body) {
     return fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-Conuco": "1"}, body: JSON.stringify(body)})
       .then(function (r) { return r.json(); });
@@ -136,10 +137,10 @@
       var reader = r.body.getReader(), dec = new TextDecoder(), buf = "";
       function pump() {
         return reader.read().then(function (x) {
-          if (x.done) { if (buf.trim()) { try { onEvent(JSON.parse(buf)); } catch (e) { /* partial line */ } } return; }
+          if (x.done) { if (buf.trim()) { try { onEvent(JSON.parse(buf)); } catch (e) {  } } return; }
           buf += dec.decode(x.value, {stream: true});
           var lines = buf.split("\n"); buf = lines.pop();
-          lines.forEach(function (ln) { if (ln.trim()) { try { onEvent(JSON.parse(ln)); } catch (e) { /* skip bad line */ } } });
+          lines.forEach(function (ln) { if (ln.trim()) { try { onEvent(JSON.parse(ln)); } catch (e) {  } } });
           return pump();
         });
       }
@@ -151,7 +152,10 @@
     return '<section class="card s' + span + '" id="' + id + '"><h3>' + esc(title) + (extra || "") + '</h3><div class="body muted">Loading</div></section>';
   }
   function fill(id, html) { var el = document.getElementById(id); if (el) { $(".body", el).innerHTML = html; $(".body", el).classList.remove("muted"); } }
-  function fail(id, e) { fill(id, '<span class="err">No data: ' + esc(e.message || e) + '</span>'); }
+
+  function failText(e) { var m = String((e && e.message) || e || ""); return /ENOENT|No such file|FileNotFound|not mounted|Errno 2/i.test(m) ? "Its source file is not there right now." : /timed? ?out|timeout/i.test(m) ? "Its source took too long to answer." : /HTTP 5|50[0-9]|refused|ECONN|Failed to fetch|NetworkError/i.test(m) ? "Its source is not answering right now." : "It could not be read right now."; }
+  function failHtml(e) { var m = String((e && e.message) || e || ""); return '<div class="ds-state warn"><span class="ds-state-ic">!</span><div><b>No data yet</b><span>' + esc(failText(e)) + ' It refreshes on its own.</span>' + (m ? '<details><summary>Technical detail</summary><span class="mono">' + esc(m) + '</span></details>' : '') + '</div></div>'; }
+  function fail(id, e) { fill(id, failHtml(e)); }
   function every(sec, fn) { fn(); timers.push(setInterval(fn, sec * 1000)); }
 
 
@@ -217,7 +221,39 @@
     return left || right;
   }
 
+
+
+  var LIGHT = false, LIGHT_ART = "/static/brain-tree-light.webp", LIGHT_RGB = [[53, 212, 114], [255, 66, 102], [74, 144, 255]], twigLum = null, lightFailed = false;
+  function inLight(x, y, box) {
+    var wx = (x - box.ox) / box.W * 1000, wy = (y - box.oy) / box.H * 563, u = (wx - 499) / 425, v = (wy - 140) / 134;
+    return u * u + v * v <= 1 && Math.hypot(wx - 499, (wy - 262) * 1.3) > 46;
+  }
+  function readTwigs(img) {
+    try {
+      var c = document.createElement("canvas"), g; c.width = 1000; c.height = 563; g = c.getContext("2d", {willReadFrequently: true}); g.drawImage(img, 0, 0, 1000, 563);
+      var d = g.getImageData(0, 0, 1000, 563).data;
+      return function (x, y) { if (x < 0 || y < 0 || x >= 1000 || y >= 563) { return 0; } var i = (y * 1000 + x) * 4; return (d[i] + d[i + 1] + d[i + 2]) * d[i + 3]; };
+    } catch (e) { return null; }
+  }
+  function toTwig(n, box, taken) {
+    var x = Math.round((n.x - box.ox) / box.W * 1000), y = Math.round((n.y - box.oy) / box.H * 563), b = -1, bx = x, by = y, dx, dy, l, cell = function (a, c) { return Math.round(a / 6) + "," + Math.round(c / 6); };
+    for (var reach = 8; b < 0 && reach <= 24; reach += 8) {
+      for (dx = -reach; dx <= reach; dx += 2) { for (dy = -reach; dy <= reach; dy += 2) {
+        if (taken[cell(x + dx, y + dy)] || !inLight(box.ox + (x + dx) / 1000 * box.W, box.oy + (y + dy) / 563 * box.H, box)) { continue; }
+        l = twigLum ? twigLum(x + dx, y + dy) : 0; l = Math.min(l, 90000) - 900 * Math.hypot(dx, dy); l = Math.max(0, l) + Math.random(); if (l > b) { b = l; bx = x + dx; by = y + dy; }
+      } }
+    }
+    taken[cell(bx, by)] = 1; n.x = box.ox + bx / 1000 * box.W; n.y = box.oy + by / 563 * box.H;
+  }
+  function lightRootPaths(box) {
+    var P = function (x, y) { return [box.ox + box.W * x, box.oy + box.H * y]; };
+    return [[0.105, 0.845, 0.335], [0.245, 0.905, 0.335], [0.498, 0.94, 0.498], [0.755, 0.9, 0.66], [0.885, 0.845, 0.66]].map(function (a) {
+      return [P(a[0], a[1]), P(a[2], 0.757), P(0.499, 0.755), P(0.499, 0.6), P(0.499, 0.445)];
+    });
+  }
+
   function buildRootPaths(box) {
+    if (LIGHT) { return lightRootPaths(box); }
     var n = 8, paths = [], i;
     var bx = box.ox + box.W * 0.5, by = box.oy + box.H * 0.72;
     var cx = box.ox + box.W * 0.5, cy = box.oy + box.H * 0.52;
@@ -256,27 +292,103 @@
     return counts;
   }
 
+
+
+
+
+
+
+  var BRAIN = {bg: null, named: false, asked: false, note: ""};
+  function cssVar(n) { try { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); } catch (e) { return ""; } }
+  function hexRgb(h) {
+
+    h = String(h || cssVar("--grey") || "#5E6580");
+    try { var g = hexRgb.g || (hexRgb.g = document.createElement("canvas").getContext("2d")); g.fillStyle = "#000"; g.fillStyle = h; h = String(g.fillStyle); } catch (e) {  }
+    var m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(h);
+    if (m) { return [+m[1], +m[2], +m[3]]; }
+    var v = parseInt(h.slice(1, 7), 16); return isNaN(v) ? [128, 128, 128] : [v >> 16 & 255, v >> 8 & 255, v & 255];
+  }
+  function seeded(i) { var n = Math.sin(i * 127.1 + 311.7) * 43758.5453; return n - Math.floor(n); }
+  function brainTree(done) {
+    if (window.ConucoBrainTree && window.ConucoBrainTree.place) { done(); return; }
+    var s = document.createElement("script"); s.src = "/widgets/brain-board/tree.js"; s.onload = s.onerror = function () { done(); };
+    document.head.appendChild(s);
+  }
+  function layoutBrain(box, img) {
+    var T = window.ConucoBrainTree, bg = BRAIN.bg, M;
+    if (!LIGHT || !bg || !T || !T.place) { return false; }
+    try { M = T.place(T.model(bg), img && img.naturalWidth ? img : null); } catch (e) { return false; }
+    if (!M || !M.leaves || !M.leaves.length) { return false; }
+    var rank = {}, items = [], N, sx = box.W / 1000, sy = box.H / 563, F = M.FORK, far = function (p) { return Math.hypot(p.x - F.x, p.y - F.y); };
+    (bg.nodes || []).forEach(function (n, i) { if (n.t !== "class" && n.t !== "division") { items.push({id: n.id, mod: n.mod || "", i: i}); } });
+    items.sort(function (a, b) { return (a.mod ? 0 : 1) - (b.mod ? 0 : 1) || (a.mod < b.mod ? -1 : a.mod > b.mod ? 1 : 0) || a.i - b.i; });
+    items.forEach(function (x, k) { rank[x.id] = k; });
+    N = Math.max(1, items.length);
+    var when = function (L) { var r = rank[L.n.id]; if (r == null && L.by) { r = rank[L.by.n.id]; } return r == null ? N : r; };
+    M.classes.forEach(function (c) {
+      c.cells.forEach(function (q) {
+        var spots = q.L.map(function (L) { return {x: L.x, y: L.y}; }).sort(function (a, b) { return far(a) - far(b); });
+        q.L.slice().sort(function (a, b) { return when(a) - when(b); }).forEach(function (L, k) { L.x = spots[k].x; L.y = spots[k].y; });
+      });
+    });
+    var sz = Math.max(0.8, Math.min(1.6, box.W / 700)), maxN = 1;
+    M.classes.forEach(function (c) { maxN = Math.max(maxN, c.leaves.length); });
+    var idx = {};
+    var tokOf = function (c) { var id = String(c.id || "").toLowerCase().replace(/[^a-z0-9_-]/g, ""); return id ? cssVar("--canopy-" + id) : ""; };
+    M.classes.forEach(function (c) {
+      if (!c.leaves.length) { return; }
+      idx[c.id] = KG.clusters.length;
+      var w = Math.sqrt(c.leaves.length / maxN);
+      KG.clusters.push({
+        x: box.ox + c.ax * sx, y: box.oy + c.ay * sy, tok: tokOf(c) ? hexRgb(tokOf(c)) : null, c: hexRgb(tokOf(c) || c.col), name: BRAIN.named ? c.name : "", count: c.leaves.length, kb: 0,
+        local: false, w: w, active: false, ph: seeded(c.i) * 6.28, drift: 0.6 + 0.8 * seeded(c.i + 50), r: Math.max(24, (c.r || 40) * sx * 0.9),
+        order: 0, brain: true
+      });
+    });
+    M.leaves.forEach(function (L, k) {
+      var ci = idx[L.c.id]; if (ci == null) { return; }
+      KG.nodes.push({
+        x: box.ox + L.x * sx, y: box.oy + L.y * sy, k: "know", c: KG.clusters[ci].tok || hexRgb(L.col), a: false, clump: ci,
+        ph: seeded(k) * 6.28, dist: 0, r: (L.hub ? 2.4 : L.mid ? 1.6 : 1.05) * sz, bud: 0, order: when(L) / N
+      });
+    });
+    KG.edges = (M.lines || []).map(function (l) { return [M.leaves.indexOf(l[0]), M.leaves.indexOf(l[1])]; }).filter(function (e) { return e[0] >= 0 && e[1] >= 0 && KG.nodes[e[0]] && KG.nodes[e[1]]; });
+    KG.clusters.forEach(function (cl, i) { KG.pulseClumps.push(i); });
+    var maxD = 1;
+    KG.nodes.forEach(function (n) { n.dist = Math.hypot(n.x - KG.trunkTopX, n.y - KG.trunkTopY); if (n.dist > maxD) { maxD = n.dist; } });
+    KG.maxDist = maxD;
+    KG.nodes.forEach(function (n) { n.bud = n.dist / maxD; });
+    KG.brain = true;
+    return true;
+  }
+
   function layoutCanopy(kn, g, box) {
     KG.nodes = []; KG.edges = []; KG.layer = null; KG.clusters = [];
     KG.bots = []; KG.active = []; KG.awake = []; KG.pulseClumps = [];
     KG.ox = box.ox; KG.oy = box.oy; KG.W = box.W; KG.H = box.H;
     KG.crownCx = box.ox + box.W * 0.5;
-    KG.crownCy = box.oy + box.H * 0.4;
+    KG.crownCy = box.oy + box.H * (LIGHT ? 0.25 : 0.4);
     KG.trunkTopX = box.ox + box.W * 0.5;
-    KG.trunkTopY = box.oy + box.H * 0.55;
+    KG.trunkTopY = box.oy + box.H * (LIGHT ? 0.445 : 0.55);
     KG.paths = buildRootPaths(box);
     var growth = kn && kn.growth != null ? clamp01(kn.growth) : 0;
     KG.growth = growth;
     KG.bright = 0.55 + 0.45 * growth;
-    var crownScale = 0.62 + 0.38 * growth;
+    KG.brain = false;
+    if (LIGHT) {
+      KG.growth = 1; KG.bright = 1;
+      if (!layoutBrain(box, $("#hero"))) { KG.maxDist = 1; BRAIN.note = BRAIN.note || "Library not loaded: the canopy is left bare"; }
+      return;
+    }
+    var crownScale = LIGHT ? 1 : 0.62 + 0.38 * growth;
     var cx = KG.crownCx, cy = KG.crownCy;
-    var rw = box.W * 0.46 * crownScale, rh = box.H * 0.31 * crownScale;
+    var rw = box.W * (LIGHT ? 0.425 : 0.46) * crownScale, rh = box.H * (LIGHT ? 0.238 : 0.31) * crownScale;
     var cutY = box.oy + box.H * 0.67;
-    var inside = function (x, y) { return inBrain(x, y, cx, cy, rw, rh, cutY); };
+    var inside = function (x, y) { return LIGHT ? inLight(x, y, box) : inBrain(x, y, cx, cy, rw, rh, cutY); };
     var areas = (kn && kn.areas) ? kn.areas.slice() : [];
     if (!areas.length) { return; }
     var maxSqrt = Math.sqrt(Math.max(1, areas[0].kb || 0));
-    var span = Math.max(box.W, box.H) * crownScale;
+    var span = LIGHT ? box.H * 0.95 : Math.max(box.W, box.H) * crownScale;
     var placed = [];
     areas.forEach(function (a, i) {
       var w = Math.sqrt(Math.max(0, a.kb || 0)) / maxSqrt;
@@ -313,7 +425,7 @@
       }
       placed.push({x: px, y: py, r: cloudR});
       KG.clusters.push({
-        x: px, y: py, c: PALETTE[i % PALETTE.length], name: a.name, kb: a.kb || 0,
+        x: px, y: py, c: LIGHT ? LIGHT_RGB[i % 3] : PALETTE[i % PALETTE.length], name: a.name, kb: a.kb || 0,
         local: a.kind === "local", w: w, active: false,
         ph: Math.random() * 6.28, drift: 0.6 + Math.random() * 0.8, r: cloudR
       });
@@ -418,6 +530,7 @@
     });
     if (!KG.pulseClumps.length && KG.clusters.length) { KG.pulseClumps.push(0); }
     var maxD = 1;
+    if (LIGHT) { var taken = {}; KG.nodes.forEach(function (n) { toTwig(n, box, taken); if (n.k !== "bot") { n.r *= 0.46 * Math.min(1, KG.W / 700 + 0.3); if (Math.random() < 0.3) { n.c = [255, 217, 160]; } } }); }
     KG.nodes.forEach(function (n) {
       n.dist = Math.hypot(n.x - KG.trunkTopX, n.y - KG.trunkTopY);
       if (n.dist > maxD) { maxD = n.dist; }
@@ -473,19 +586,31 @@
     var msgs = [], msgI = 0, laid = false, closeTimer = null;
     var pulses = [], nextPulse = 0;
 
+    LIGHT = !!(SITE && SITE.light_tree) && !lightFailed;
+    L.classList.toggle("light", LIGHT);
+    function noLight() {
+      if (!LIGHT || showLoader.run !== run) { return; }
+      LIGHT = false; lightFailed = true; KG.layer = null; laid = false; L.classList.remove("light");
+      hero.onload = function () { applyLayout(); }; hero.src = "/static/logo-trunk.png";
+    }
+    hero.onerror = noLight;
+    if (LIGHT && hero.getAttribute("src") !== LIGHT_ART) { hero.src = LIGHT_ART; }
     if (anim) { cancelAnimationFrame(anim); anim = null; }
     L.classList.remove("hidden", "exit", "exit-text", "show-text", "on");
     hero.classList.remove("trunk", "exit");
     hero.style.opacity = "";
     hero.style.transform = "";
     pulseEl.textContent = "";
+    pulseEl.style.opacity = "";
     KG.layer = null; KG.nodes = []; KG.edges = []; KG.clusters = []; KG.paths = [];
     KG.bots = []; KG.active = []; KG.awake = []; KG.pulseClumps = [];
     pulses = []; nextPulse = 0;
 
+    var run = showLoader.run = (showLoader.run || 0) + 1;
     function applyLayout() {
+      if (showLoader.run !== run) { return; }
       var box = heroBox(L);
-      if (!box || !data.kn) { return; }
+      if (!box || (!data.kn && !(LIGHT && BRAIN.bg))) { return; }
       layoutCanopy(data.kn, data.graph, box);
       laid = true;
     }
@@ -502,18 +627,24 @@
       api("hardware").catch(function () { return null; }),
       (SITE && SITE.local_models === false) ? Promise.resolve(null) : api("ollama").catch(function () { return null; }),
       (SITE && SITE.local_models === false) ? Promise.resolve(null) : api("training").catch(function () { return null; }),
-      api("knowledge").catch(function () { return null; })
+      api("knowledge").catch(function () { return null; }),
+      (window.CONUCO_EDITION === "tester" ? Promise.reject(0) : api("brain_graph").then(function (b) { if (!b || !b.ok) { throw 0; } BRAIN.named = true; return b; }))
+        .catch(function () { BRAIN.named = false; return api("brain_canopy"); }).catch(function () { return null; })
     ]).then(function (r) {
+      if (showLoader.run !== run) { return; }
       data.graph = r[0]; data.meta = r[1]; data.hw = r[2]; data.oll = r[3]; data.tr = r[4]; data.kn = r[5];
+      BRAIN.bg = r[6] && r[6].ok ? r[6] : null; BRAIN.note = BRAIN.bg ? "" : "Library not loaded: the canopy is left bare";
       buildStatus();
-      var go = function () { applyLayout(); };
+      if (BRAIN.note) { msgs.push(BRAIN.note); if (!pulseEl.textContent) { pulseEl.textContent = BRAIN.note; } }
+      var go0 = function () { if (showLoader.run !== run) { return; } if (LIGHT && !hero.naturalWidth) { noLight(); return; } if (LIGHT && !twigLum) { twigLum = readTwigs(hero); } applyLayout(); };
+      var go = function () { brainTree(go0); };
       if (hero.complete) { go(); } else { hero.onload = go; }
     });
 
     requestAnimationFrame(function () { L.classList.add("on"); });
 
     function beginExit() {
-      if (done || exiting) { return; }
+      if (done || exiting || showLoader.run !== run) { return; }
       exiting = true;
       skipAt = performance.now();
       pulseEl.style.opacity = "";
@@ -527,7 +658,7 @@
     }
 
     function finish() {
-      if (done) { return; }
+      if (done || showLoader.run !== run) { return; }
       done = true;
       L.classList.add("hidden");
       if (anim) { cancelAnimationFrame(anim); anim = null; }
@@ -541,7 +672,7 @@
     }
 
     function drawCircle(g, box, t) {
-      return; // outer ring removed (Owner 20:45): the logo already carries its own ring
+      return;
 
       var p = clamp01(t / 1200);
       if (p <= 0) { return; }
@@ -598,7 +729,7 @@
       pulses = live;
     }
 
-    var GROW_T0 = 1500, GROW_DUR = 7800, NODE_FADE = 700; // canopy builds from 1.5 s and is complete at 10 s
+    var GROW_T0 = 1500, GROW_DUR = 7800, NODE_FADE = 700;
     function crownAlpha(t) {
       return easeOut(clamp01((t - GROW_T0) / 400));
     }
@@ -618,9 +749,9 @@
       if (entry <= 0) { return; }
       if (!KG.layer) { KG.layer = canopyLayer(w, h, dpr); }
 
-      var sway = Math.sin((now / 12000) * Math.PI * 2) * 0.75 * Math.PI / 180;
-      var driftX = Math.sin(now / 8800) * 3.2;
-      var driftY = Math.cos(now / 10400) * 2.4;
+      var sway = LIGHT ? 0 : Math.sin((now / 12000) * Math.PI * 2) * 0.75 * Math.PI / 180;
+      var driftX = LIGHT ? 0 : Math.sin(now / 8800) * 3.2;
+      var driftY = LIGHT ? 0 : Math.cos(now / 10400) * 2.4;
       var px = KG.trunkTopX, py = KG.trunkTopY;
       var dens = 0.5 + 0.5 * KG.growth;
 
@@ -628,12 +759,13 @@
       g.translate(px + driftX, py + driftY);
       g.rotate(sway);
       g.translate(-px, -py);
+      if (LIGHT) { g.globalCompositeOperation = "lighter"; }
 
       var budR = KG.maxDist * easeOut(clamp01((t - 3500) / 1200)) + 8;
       var bloom = cloudBloom(t);
       if (bloom > 0.01) {
         KG.clusters.forEach(function (cl) {
-          var breath = (0.35 + 0.25 * (0.5 + 0.5 * Math.sin((now / 8000) * Math.PI * 2 + cl.ph))) * dens;
+          var breath = (0.35 + 0.25 * (0.5 + 0.5 * Math.sin((now / 8000) * Math.PI * 2 + cl.ph))) * dens * (LIGHT ? 0.5 : 1);
           var dx = Math.sin(now / 7000 * cl.drift + cl.ph) * 4;
           var dy = Math.cos(now / 9000 * cl.drift + cl.ph * 0.7) * 3;
           var x = cl.x + dx, y = cl.y + dy;
@@ -646,7 +778,7 @@
           grd.addColorStop(1, rgba(cl.c, 0));
           g.fillStyle = grd;
           g.beginPath(); g.arc(x, y, cl.r * (0.6 + 0.4 * cb), 0, 6.2832); g.fill();
-          if (cl["local"]) {
+          if (cl["local"] && !LIGHT) {
             g.strokeStyle = rgba(GOLD, 0.22 * breath * cb);
             g.lineWidth = 1.25;
             g.beginPath(); g.arc(x, y, cl.r * 0.82, 0, 6.2832); g.stroke();
@@ -669,7 +801,7 @@
         g.globalAlpha = 0.95;
         g.drawImage(KG.layer, 0, 0, w, h);
         g.globalAlpha = 1;
-        if (lf < 1) { /* links settle in with the finished canopy */ }
+        if (lf < 1) {  }
       }
 
       var i, n, sc, glow, grd, flash, rr;
@@ -702,7 +834,7 @@
           g.fillStyle = grd;
           g.beginPath(); g.arc(n.x, n.y, 16 * sc, 0, 6.2832); g.fill();
         }
-        var tw2 = 0.8 + 0.2 * Math.sin(now / 900 + n.ph), R = (n.a ? 17.6 : 13.6) * Math.max(0.8, KG.W / 560) * sc * tw2, q = R * 0.2;
+        var tw2 = 0.8 + 0.2 * Math.sin(now / 900 + n.ph), R = (LIGHT ? 0.5 : 1) * (n.a ? 17.6 : 13.6) * Math.max(0.8, KG.W / 560) * sc * tw2, q = R * 0.2;
         var halo = g.createRadialGradient(n.x, n.y, 0, n.x, n.y, R * 1.5);
         halo.addColorStop(0, rgba(n.c, 0.45 * sc)); halo.addColorStop(1, rgba(n.c, 0));
         g.fillStyle = halo; g.beginPath(); g.arc(n.x, n.y, R * 1.5, 0, 6.2832); g.fill();
@@ -718,6 +850,7 @@
     }
 
     function frame(now) {
+      if (showLoader.run !== run) { return; }
       var t = elapsed(now);
       var dpr = window.devicePixelRatio || 1;
       var w = c.clientWidth, h = c.clientHeight;
@@ -748,7 +881,7 @@
             msgI = slot;
             pulseEl.style.opacity = "0";
             setTimeout(function () {
-              if (!done) {
+              if (!done && showLoader.run === run) {
                 pulseEl.textContent = msgs[msgI] || "";
                 pulseEl.style.opacity = "1";
               }
@@ -762,7 +895,37 @@
 
     nextPulse = performance.now() + 2200;
     anim = requestAnimationFrame(frame);
-    L.onclick = function () { beginExit(); };
+
+
+    var tipEl = L.querySelector(".ltip"), tipFor = null;
+    if (!tipEl) { tipEl = document.createElement("div"); tipEl.className = "ltip"; tipEl.setAttribute("role", "status"); L.appendChild(tipEl); }
+    tipEl.style.display = "none";
+    function hitCluster(ev) {
+      if (!KG.brain || !KG.clusters.length) { return null; }
+      var lr = L.getBoundingClientRect(), x = ev.clientX - lr.left, y = ev.clientY - lr.top, best = null, bd = 1e9;
+      KG.nodes.forEach(function (n) { var d = Math.hypot(n.x - x, n.y - y); if (d < bd) { bd = d; best = n; } });
+      var cl = best && bd < 16 ? KG.clusters[best.clump] : null;
+      return cl ? {cl: cl, x: x, y: y} : null;
+    }
+    function showTip(h) {
+      if (!h || !h.cl) { tipEl.style.display = "none"; tipFor = null; return; }
+      tipFor = h.cl;
+      var sw = '<i style="background:' + rgba(h.cl.c, 1) + '"></i>';
+      tipEl.innerHTML = sw + esc(h.cl.name || "Library section") + " · " + h.cl.count.toLocaleString("en-US") + (h.cl.count === 1 ? " item" : " items");
+      tipEl.style.display = "block";
+      tipEl.style.left = Math.min(h.x + 14, L.clientWidth - tipEl.offsetWidth - 8) + "px"; tipEl.style.top = Math.max(8, h.y - 34) + "px";
+    }
+
+    var touched = false;
+    L.addEventListener("pointerdown", function (ev) { touched = ev.pointerType === "touch" || ev.pointerType === "pen"; });
+    L.addEventListener("pointermove", function (ev) { if (ev.pointerType === "mouse") { touched = false; } });
+    L.onmousemove = function (ev) { if (!exiting && !touched) { showTip(hitCluster(ev)); } };
+    L.onmouseleave = function () { showTip(null); };
+    L.onclick = function (ev) {
+      var h = ev && ev.clientX != null ? hitCluster(ev) : null;
+      if (h && h.cl !== tipFor) { showTip(h); return; }
+      showTip(null); beginExit();
+    };
     window.onresize = function () { if (!done) { KG.layer = null; applyLayout(); } };
 
     if (reduce) {
@@ -794,6 +957,23 @@
   var HW = {hw: null, strip: null, hwAt: 0, stripAt: 0, hwErr: "", stripErr: "", hwSeq: 0, stSeq: 0, hwGot: 0, stGot: 0};
   var HW_MAX_AGE_S = 90;
   function mono() { return window.performance && performance.now ? performance.now() : Date.now(); }
+  var STRIP_WORD = {red: "red: needs action", amber: "amber: warning", grey: "unknown: no fresh reading", green: "green"};
+  var STRIP_TAB_LABEL = {jobs: "Scheduled tasks", status: "Runs and usage", farm: "Bots and heartbeats", approvals: "Approval queue", active: "Active cards", "health-summary": "Health summary"};
+  function stripTab(src) {
+    src = String(src || "");
+    if (/^Scheduled jobs|^Failed jobs|^Outage|^Training/.test(src)) { return "jobs"; }
+    if (/^Waiting on you/.test(src)) { return "approvals"; }
+    if (/^Stalled cards/.test(src)) { return "active"; }
+    if (/^Lane scores|^Wake scorecard|^Bots/.test(src)) { return "farm"; }
+    if (/^Hardware|^Share |^NAS/.test(src)) { return "health-summary"; }
+    return "status";
+  }
+  function stripWhy(p) {
+    var d = String(p.detail || "").replace(/^(Live|Stale|No data),\s*/, function (m0, w) { return w === "Live" ? "" : w.toLowerCase() + ": "; });
+    d = d.replace(/:\s*[A-Z][A-Za-z]*(Error|Exception)\b.*$/, "");
+    if (p.source === "Scheduled jobs" && d) { d = "these jobs failed or are overdue: " + d; }
+    return d || (p.state === "grey" ? "no fresh reading" : "see its panel");
+  }
   function hwRender() {
     var now = mono(), el = $("#hw");
     if (!el) { return; }
@@ -804,7 +984,12 @@
     var ovDetail = s ? (s.problems.length ? s.problems.slice(0, 4).map(function (p) { return p.source + " " + p.state; }).join(", ") + (s.problems.length > 4 ? ", +" + (s.problems.length - 4) + " more" : "") : "all sources green")
       : "unknown: " + (HW.stripErr || "no recent answer");
     var ovTitle = s ? s.label + (s.problems.length ? ": " + s.problems.map(function (p) { return p.source + " (" + p.state + "): " + p.detail; }).join("; ") : "") : ovDetail;
-    var cells = ['<div class="hwc hw-overall" title="' + esc(ovTitle) + '">' + dot(ovState) + '<div><div class="n">' + esc(s ? s.label : "Unknown") + '</div><div class="d">' + esc(ovDetail) + "</div></div></div>"];
+
+
+    var ovSpec = s ? {kind: "Health", title: s.label, state: s.state, sub: "Worst state wins. Read " + String(s.at || "").replace("T", " ").slice(0, 16) + " UTC; refreshed every 30 s.",
+      table: {head: ["Item", "State", "Why", "Open"], rows: s.problems.filter(function (p) { return p.source !== "Status overall"; }).map(function (p) { return [p.source, STRIP_WORD[p.state] || p.state, stripWhy(p), {t: STRIP_TAB_LABEL[stripTab(p.source)] || "Status", go: stripTab(p.source)}]; })},
+      note: s.problems.length ? "" : "Every source is green."} : null;
+    var cells = ['<div class="hwc hw-overall" role="button" tabindex="0" aria-label="' + esc((s ? s.label : "Unknown") + ": show what is behind it") + '" title="' + esc(ovTitle) + '"' + (ovSpec ? ' data-dt="' + esc(JSON.stringify(ovSpec)) + '"' : "") + ">" + dot(ovState) + '<div><div class="n">' + esc(s ? s.label : "Unknown") + '</div><div class="d">' + esc(ovDetail) + (ovSpec && s.problems.length ? " · open" : "") + "</div></div></div>"];
     var names = [["mini", "Mac mini"], ["macbook", "MacBook"], ["nas", "NAS"], ["network", "UniFi network"], ["backup", "Backup and recovery"]];
     cells = cells.concat(names.map(function (n) {
       var x = hwOk ? (HW.hw[n[0]] || {}) : {state: "grey", detail: "unknown: " + (HW.hwErr || (stOk ? "no recent answer" : "Home strip not answering"))};
@@ -813,11 +998,11 @@
     el.innerHTML = cells.join("");
   }
   function hardware() {
-    if (SITE && SITE.home && SITE.home.indexOf("machines") < 0) { $("#hw").classList.add("hidden"); return; }   // 1.35.0
+    if (SITE && SITE.home && SITE.home.indexOf("machines") < 0) { $("#hw").classList.add("hidden"); return; }
 
     var grp = groupOf(page); if (!grp || grp.id !== "health") { $("#hw").classList.add("hidden"); return; }
     $("#hw").classList.remove("hidden");
-    hwRender();   // ages out an answer that never came back (a hung request) before asking again
+    hwRender();
 
 
     var hs = ++HW.hwSeq, ss = ++HW.stSeq, t0 = mono();
@@ -840,7 +1025,7 @@
     api("shares").then(function (d) {
       if (my <= SH.got) { return; }
       SH.got = my;
-      if ((mono() - t0) / 1000 > SH_MAX_AGE_S) {   // r3 F13: an answer slower than the limit is old on arrival
+      if ((mono() - t0) / 1000 > SH_MAX_AGE_S) {
         SH.shown = false;
         fill("shares", '<span class="err">Unknown: the share listing answered too late (over ' + SH_MAX_AGE_S + " s)</span>");
         return;
@@ -881,18 +1066,29 @@
     var d = pts.map(function (v, i) { return (i ? "L" : "M") + (i * w / (pts.length - 1)).toFixed(1) + " " + (h - 2 - (v - lo) * (h - 4) / span).toFixed(1); }).join(" ");
     return '<svg class="sb-trend" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" aria-label="last 24 hours"><path d="' + d + '"/></svg>';
   }
-  function sbTile(t) {
-    var age = t.data_at ? (Date.now() - new Date(t.data_at).getTime()) / 1000 : null;
+
+
+  function sbTileState(t, nowMs, pageMaxAge) {
+    var age = t.data_at ? (nowMs - new Date(t.data_at).getTime()) / 1000 : null;
     var state = t.state;
-    if (state === "live" && (age == null || age > (SB.data.max_age_s || 900))) { state = "stale"; }
+    if (state === "live") {
+      if (t.expires_at) { if (!(nowMs <= new Date(t.expires_at).getTime())) { state = "stale"; } }
+      else if (age == null || age > (pageMaxAge || 900)) { state = "stale"; }
+    }
+    return {state: state, age: age};
+  }
+  function sbTile(t) {
+    var maxAge = typeof t.max_age_s === "number" ? t.max_age_s : (SB.data.max_age_s || 900);
+    var ts = sbTileState(t, Date.now(), SB.data.max_age_s), age = ts.age, state = ts.state;
     if (SB.err && state === "live") { state = "stale"; }
-    var colour = state === "live" ? t.colour : (t.id === "heartbeat" ? "red" : "none");
-    var label = state === "live" ? "Live" : state === "stale" ? "Stale" : "No data";
+    var missed = t.id === "localq" && ts.state !== "live";
+    var colour = state === "live" ? t.colour : (t.id === "heartbeat" || missed ? "red" : "none");
+    var label = missed ? "Missed" : state === "live" ? "Live" : state === "stale" ? "Stale" : "No data";
     var num = state === "nodata" || t.value == null ? "&ndash;" : esc(t.value);
     var spec = {kind: "Status tile", id: t.id, title: t.title, state: state === "live" ? t.colour : "",
       badges: [label, t.golden && "golden signal: " + t.golden].filter(Boolean),
       stats: [[t.value == null ? "No data" : t.value, t.unit], [age == null ? "n/a" : ageText(age), "data age"]],
-      facts: [["Source", t.feed], ["Data time", t.data_at], ["State", label]], text: [["Detail", t.note]], note: "Rule: older than 15 minutes is Stale; a missing or failed source is No data."};
+      facts: [["Source", t.feed], ["Data time", t.data_at], ["State", label]], text: [["Detail", t.note]], note: "Rule: older than " + Math.round(maxAge / 60) + " minutes is " + (t.id === "localq" ? "Missed, and so is a missing or failed source." : "Stale; a missing or failed source is No data.")};
     return '<a class="sbt c-' + esc(colour) + " st-" + esc(state) + '" href="' + esc(t.link) + '" title="' + esc(t.note) + '">' +
       '<div class="sb-h"><span class="sb-name">' + esc(t.title) + '</span><span class="sb-info" data-dt="' + esc(JSON.stringify(spec)) + '" title="Details">i</span></div>' +
       '<div class="sb-v"><span class="sb-n">' + num + '</span><span class="sb-u">' + esc(t.unit) + "</span></div>" +
@@ -954,10 +1150,10 @@
   }
 
 
-  function decideParts(x) {   // an item's id and the rest of its text; for a job also when it runs and the note in brackets
+  function decideParts(x) {
     var ref = x.ref || {}, text = String(x.text || ""), id = String(ref.id || ""), rest = text;
     if (id && text.indexOf(id) === 0) { rest = text.slice(id.length).replace(/^\s+/, ""); }
-    if (ref.type !== "job" && rest.length >= 120) { rest += "…"; }   // the feed cuts a title at 120 characters: say so; the details hold the whole text
+    if (ref.type !== "job" && rest.length >= 120) { rest += "…"; }
     var o = { id: ref.type === "job" ? id.replace(/^com\.conuco\./, "") : id, rest: rest, when: "", note: "" };
     if (ref.type === "job") {
       var m = /^(running|held|next\s+\S+)?\s*(?:\((.*)\))?$/.exec(rest);
@@ -965,7 +1161,7 @@
     }
     return o;
   }
-  function decideBoard(d, f) {   // f: "" for the whole board, or you, attn, jobs, work for one group
+  function decideBoard(d, f) {
     if (!d.length) { return "Nothing running"; }
     var you = [], attn = [], jobs = [], work = [], machines = [], by = {};
     d.forEach(function (x) {
@@ -974,7 +1170,7 @@
     });
     jobs.sort(function (a, b) { return (decideParts(a).when === "running" ? 0 : 1) - (decideParts(b).when === "running" ? 0 : 1); });
     work.forEach(function (x) { var m = x.machine || "Unassigned"; if (!by[m]) { by[m] = []; machines.push(m); } by[m].push(x); });
-    function attr(x) {   // the same data attributes as before, so a row still opens its details; the full text is the hover title
+    function attr(x) {
       var ref = x.ref || {}, k = ref.type === "queue" ? "data-queue" : ref.type === "job" ? "data-job" : ref.type === "register" ? "data-register" : "";
       return (k ? " " + k + '="' + esc(ref.id) + '"' : "") + ' title="' + esc(x.text + (x.owner && x.owner !== x.machine ? " | " + x.owner : "")) + '"';
     }
@@ -997,9 +1193,13 @@
       tile("jobs", jobs.length, "green", "jobs on track") + tile("work", work.length, "blue", "work in progress") + "</div>";
     var sYou = head("Waiting on you", you.length) + (you.map(function (x) { return row(x, "you"); }).join("") || none("Nothing is waiting on you."));
     var sAttn = head("Needs attention", attn.length) + (attn.map(function (x) { return row(x, "bad"); }).join("") || none("Nothing needs attention."));
-    var sJobs = head("Jobs on track", jobs.length) + (jobs.length ? '<div class="db-grid">' + jobs.map(chip).join("") + "</div>" : none("No job is running or scheduled."));
+
+
+    var CAP = f ? 1e9 : 6;
+    function more(key, n) { return n > CAP ? '<button type="button" class="hb-more db-more" data-dbf="' + key + '" aria-pressed="false">View all ' + n + "</button>" : ""; }
+    var sJobs = head("Jobs on track", jobs.length) + (jobs.length ? '<div class="db-grid">' + jobs.slice(0, CAP).map(chip).join("") + "</div>" + more("jobs", jobs.length) : none("No job is running or scheduled."));
     var sWork = head("Work in progress", work.length) + (machines.map(function (m) {
-      return '<div class="db-m">' + esc(m) + ' <span class="muted">' + by[m].length + '</span></div><div class="db-grid wide">' + by[m].map(function (x) { return row(x, ""); }).join("") + "</div>";
+      return '<div class="db-m">' + esc(m) + ' <span class="muted">' + by[m].length + '</span></div><div class="db-grid wide">' + by[m].slice(0, CAP).map(function (x) { return row(x, ""); }).join("") + "</div>" + more("work", by[m].length);
     }).join("") || none("Nothing in progress."));
     if (f === "you") { return h + sYou; }
     if (f === "attn") { return h + sAttn; }
@@ -1011,18 +1211,26 @@
 
 
 
+
   function briefCard() {
     every(60, function () {
       api("brief").then(function (b) {
-        var h = "";
-        h += '<div class="row"><div class="t"><b>' + esc(b.needs_owner_count) + "</b> item(s) need you today</div></div>";
-        b.needs_owner.forEach(function (i) { h += '<div class="row" data-queue="' + esc(i.id) + '"><span class="pill owner">' + esc(i.id) + '</span><div class="t">' + esc(i.title) + "</div></div>"; });
-        if (b.failed_jobs.length) { h += '<div class="row"><span class="dot red"></span><div class="t">Failed jobs: ' + esc(b.failed_jobs.join(", ")) + "</div></div>"; }
-        else { h += '<div class="row"><span class="dot green"></span><div class="t">No failed jobs in the last run of each loaded job</div></div>'; }
-        (b.below_bar_jobs || []).forEach(function (j) { h += '<div class="row" data-job="' + esc(j.label) + '"><span class="dot amber"></span><div class="t">' + esc(j.label.replace("com.conuco.", "")) + ": " + esc(j.note) + "</div></div>"; });
-        h += '<div class="row"><span class="dot ' + (b.board_sync.partial ? "amber" : "green") + '"></span><div class="t">Board sync ' + esc(b.board_sync.at) + ", " + esc(b.board_sync.cards) + " cards</div></div>";
-        h += '<div class="row"><span class="pill">Training</span><div class="t">Last training run ' + esc(b.training.run || "none") + " " + esc((b.training.changed || "").slice(11, 16)) + (b.training.result ? ", " + esc(b.training.result) : "") + "</div></div>";
-        b.owner_tasks.forEach(function (r) { h += '<div class="row" data-register="' + esc(r.id) + '"><span class="pill owner">' + esc(r.id) + '</span><div class="t muted">' + esc(r.item) + "</div></div>"; });
+        var needs = (b.needs_owner || []), tasks = (b.owner_tasks || []), failed = (b.failed_jobs || []), below = (b.below_bar_jobs || []);
+        var sync = b.board_sync || {}, tr = b.training || {};
+        function grp(title, n, rows, more) {
+          var h = '<div class="hb-g"><div class="hb-h"><span>' + esc(title) + '</span><b>' + esc(n) + "</b></div>";
+          h += rows.length ? rows.slice(0, 3).join("") : '<div class="hb-none">Nothing here</div>';
+          if (Math.max(n, rows.length) > 3) { h += '<a class="hb-more" href="' + more + '">View all ' + esc(Math.max(n, rows.length)) + "</a>"; }
+          return h + "</div>";
+        }
+        var needRows = needs.map(function (i) { return '<div class="hb-r" data-queue="' + esc(i.id) + '"><span class="ds-chip warn">' + esc(i.id) + '</span><span class="tx">' + esc(i.title) + "</span></div>"; })
+          .concat(tasks.map(function (r) { return '<div class="hb-r" data-register="' + esc(r.id) + '"><span class="ds-chip">' + esc(r.id) + '</span><span class="tx">' + esc(r.item) + "</span></div>"; }));
+        var brokeRows = failed.map(function (j) { return '<div class="hb-r" data-job="' + esc(j) + '">' + dot("red") + '<span class="tx">' + esc(String(j).replace("com.conuco.", "")) + '</span><span class="why">failed</span></div>'; })
+          .concat(below.map(function (j) { return '<div class="hb-r" data-job="' + esc(j.label) + '">' + dot("amber") + '<span class="tx">' + esc(j.label.replace("com.conuco.", "")) + '</span><span class="why">' + esc(j.note) + "</span></div>"; }));
+        var h = '<div class="hb">' + grp("Waiting on you", Math.max(b.needs_owner_count || 0, needs.length) + tasks.length, needRows, "#approvals") +
+          grp("Broken or below the bar", failed.length + below.length, brokeRows, "#jobs") + "</div>";
+        h += '<div class="hb-foot">' + dot(sync.partial ? "amber" : "green") + "<span>Board sync " + esc(String(sync.at || "").replace("T", " ").slice(0, 16)) + " · " + esc(Number(sync.cards || 0).toLocaleString("en-US")) + " cards</span>" +
+          '<span class="sep"></span><span>Last training run ' + esc(tr.run || "none") + (tr.result ? " · " + esc(tr.result) : "") + "</span></div>";
         fill("brief", h);
       }).catch(function (e) { fail("brief", e); });
     });
@@ -1030,13 +1238,13 @@
   function approvals() {
     var m = $("#page");
     m.innerHTML = card("approvals", 12, "Approval queue") + card("decide", 12, "Decision board");
-    var decide = { f: "", sig: "", d: null };   // 1.27.0: grouped Decision board; f is the group a count has filtered to
+    var decide = { f: "", sig: "", d: null };
     function paintDecide() {
       var el = document.getElementById("decide"); if (!el || !decide.d) { return; }
       var body = $(".body", el), key = decide.f + "|" + JSON.stringify(decide.d);
-      if (key === decide.sig && $(".db-sum", el)) { return; }   // nothing changed: leave focus and hover where they are
+      if (key === decide.sig && $(".db-sum", el)) { return; }
       var had = document.activeElement && el.contains(document.activeElement) ? document.activeElement.getAttribute("data-dbf") : null;
-      body.style.minHeight = decide.f ? body.offsetHeight + "px" : "";   // a filter must not make the page jump
+      body.style.minHeight = decide.f ? body.offsetHeight + "px" : "";
       decide.sig = key; fill("decide", decideBoard(decide.d, decide.f));
       if (had) { var b = el.querySelector('[data-dbf="' + had + '"]'); if (b) { b.focus(); } }
     }
@@ -1065,7 +1273,7 @@
 
   function renderApprovals() {
     api("queue").then(function (q) {
-      var open = q.filter(function (i) { var d = i.dashboard; return i.needs_owner && !(d && d.decision !== "hold"); });  // approved or disapproved leave the list; held stay parked
+      var open = q.filter(function (i) { var d = i.dashboard; return i.needs_owner && !(d && d.decision !== "hold"); });
       if (!open.length) { fill("approvals", "Nothing waiting on you."); return; }
       fill("approvals", open.map(function (i) {
         var d = i.dashboard;
@@ -1088,14 +1296,20 @@
       '<div id="me" class="err"></div><div class="acts" style="display:flex;gap:8px"><button class="btn" id="mc">Cancel</button><button class="btn ok" id="mo">Record</button></div></div>';
     M.classList.remove("hidden");
     $("#mc").onclick = function () { M.classList.add("hidden"); };
+    $("#mo").disabled = !!APPROVE_BUSY[item];
     $("#mo").onclick = function () {
       var words = $("#mw").value.trim(), reason = decision === "disapprove" ? $("#mr").value.trim() : "";
       if (!words) { $("#me").textContent = "Words are required."; return; }
       if (decision === "disapprove" && !reason) { $("#me").textContent = "A reason is required to disapprove."; return; }
+      var btn = $("#mo"); if (btn.disabled || APPROVE_BUSY[item]) return;
+      btn.disabled = true; APPROVE_BUSY[item] = true;
+      var free = function (msg) { delete APPROVE_BUSY[item]; btn.disabled = false; $("#me").textContent = msg; };
       post("/api/approve", {item: item, decision: decision, words: words, reason: reason}).then(function (r) {
-        if (!r.ok) { $("#me").textContent = r.error; return; }
-        M.classList.add("hidden"); renderApprovals();
-      });
+        if (!r || !r.ok) { free((r && r.error) || "Not saved: unknown error"); return; }
+        var done = function () { delete APPROVE_BUSY[item]; M.classList.add("hidden"); renderApprovals(); };
+        if (r.note) { $("#me").textContent = r.note; setTimeout(done, 4000); return; }
+        done();
+      }, function () { free("Not saved: the dashboard did not answer. Check the queue before trying again."); });
     };
   }
 
@@ -1113,6 +1327,7 @@
     DT.el = m;
     return m;
   }
+  document.addEventListener("click", function (ev) { var a = ev.target && ev.target.closest && ev.target.closest("a.dt-go"); if (a) { dtClose(); } }, true);
   function dtClose() { if (DT.el) { DT.el.classList.add("hidden"); DT.el.firstChild.innerHTML = ""; } DT.stack = []; }
   function dtBack() { DT.stack.pop(); var prev = DT.stack.pop(); if (prev) { dtOpen(prev); } else { dtClose(); } }
   function safeUrl(u) { return /^https:\/\/[^\s"'<>]+$/.test(String(u || "")) ? String(u) : ""; }
@@ -1135,7 +1350,13 @@
     });
     if (spec.table && spec.table.rows && spec.table.rows.length) {
       h += (spec.table.title ? '<div class="dt-sec">' + esc(spec.table.title) + "</div>" : "") + '<div class="dt-tw"><table class="dt-table"><thead><tr>' + (spec.table.head || []).map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") +
-        "</tr></thead><tbody>" + spec.table.rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(txt(c)) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
+        "</tr></thead><tbody>" + spec.table.rows.map(function (r) { return "<tr>" + r.map(function (c) {
+
+          if (c && typeof c === "object" && !Array.isArray(c)) {
+            var go = String(c.go || "").replace(/[^a-z0-9_-]/gi, "");
+            return "<td>" + (go ? '<a class="dt-go" href="#' + esc(go) + '">' + esc(c.t || "Open") + "</a>" : esc(c.t || "")) + "</td>";
+          }
+          return "<td>" + esc(txt(c)) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
     }
     (spec.text || []).forEach(function (t) { if (t && t[1]) { h += '<div class="dt-sec">' + esc(t[0]) + '</div><div class="dt-text">' + esc(txt(t[1])) + "</div>"; } });
     if (spec.cards && spec.cards.length) { h += '<div class="dt-sec">Board cards</div><div class="dt-cards" data-cardlist="' + esc(spec.cards.join(",")) + '"><span class="muted">Loading</span></div>'; }
@@ -1259,7 +1480,7 @@
     if (!t || !t.closest) { return null; }
     var hit = t.closest("[data-card],[data-dt],[data-queue],[data-job],[data-register]");
     if (!hit) { return null; }
-    var ctl = t.closest("button,a,input,textarea,select,summary,label");   // a real control inside an item keeps its own job
+    var ctl = t.closest("button,a,input,textarea,select,summary,label");
     if (ctl && ctl !== hit && hit.contains(ctl) && !ctl.hasAttribute("data-card")) { return null; }
     return hit;
   }
@@ -1268,12 +1489,12 @@
     else if (hit.hasAttribute("data-queue")) { openQueue(hit.getAttribute("data-queue")); }
     else if (hit.hasAttribute("data-job")) { openJob(hit.getAttribute("data-job")); }
     else if (hit.hasAttribute("data-register")) { openRegister(hit.getAttribute("data-register")); }
-    else { try { dtOpen(JSON.parse(hit.getAttribute("data-dt"))); } catch (e) { /* bad spec: ignore */ } }
+    else { try { dtOpen(JSON.parse(hit.getAttribute("data-dt"))); } catch (e) {  } }
   }
   document.addEventListener("click", function (ev) {
     var hit = dtTarget(ev);
     if (!hit) { return; }
-    ev.stopPropagation();   // the item opens its details; a card link inside another item opens the card, not the item
+    ev.stopPropagation();
     ev.preventDefault();
     dtActivate(hit);
   }, true);
@@ -1285,7 +1506,102 @@
   });
 
 
-  window.ConucoWidgets = {reg: {}, register: function (id, w) { this.reg[id] = w; }};
+
+
+
+
+  function runsCore() {
+
+
+
+    var SERIES = ["#338CED", "#E76624", "#00A888", "#D28E05", "#E24D8B", "#0AAC23", "#9887EF", "#EB6263"];
+    var SLOT = {claude: 1, chatgpt: 2, beta: 3, gemini: 4, grok: 5, alpha: 6, perplexity: 7, muse: 8};
+    var CHART = {cloud: ["--ds-series-1", "#338CED"], local: ["--ds-series-6", "#0AAC23"], none: ["--ds-series-other", "#5E6782"],
+      grid: ["--ds-grid", "rgba(255,255,255,.07)"], ink: ["--ds-text-1", "#E8EAF2"], ink2: ["--ds-text-2", "#A4ACC2"]};
+    var LOCAL = {Alpha: 1, Beta: 1, Gamma: 1, script: 1};
+    var ORDER = ["Claude", "ChatGPT", "Gemini", "Grok", "Perplexity", "Muse", "Cursor", "Alpha", "Beta", "Gamma", "script", "unknown"];
+    function series(n) { return n >= 1 && n <= 8 ? "var(--ds-series-" + n + ", " + SERIES[n - 1] + ")" : "var(--ds-series-other, #5E6782)"; }
+
+    function color(m, i) { var k = String(m || "").toLowerCase(); return m ? series(SLOT[k] || 0) : series((i || 0) + 1); }
+    function chart(k) { var c = CHART[k] || CHART.none; return "var(" + c[0] + ", " + c[1] + ")"; }
+    function isLocal(m) { var k = String(m || "").toLowerCase(); return k === "alpha" || k === "beta" || k === "gamma" || k === "script"; }
+    function where(m) { return m === "unknown" ? "not named" : isLocal(m) ? "local" : "cloud"; }
+    function group(m) { return m === "unknown" ? 2 : isLocal(m) ? 1 : 0; }
+    function num(v) { v = +v; return isFinite(v) ? v : 0; }
+
+
+    function weekGrid(weekly, n) {
+      var wk = (Array.isArray(weekly) ? weekly : []).filter(function (w) { return w && typeof w === "object"; }).slice(-(n || 6)), seen = {}, sums = {};
+      wk.forEach(function (w) { Object.keys(w.by_service || {}).forEach(function (m) { var v = num(w.by_service[m]); if (v > 0) { seen[m] = 1; sums[m] = (sums[m] || 0) + v; } }); });
+      var models = Object.keys(seen).sort(function (a, b) {
+        return group(a) - group(b) || sums[b] - sums[a] || (ORDER.indexOf(a) < 0 ? 99 : ORDER.indexOf(a)) - (ORDER.indexOf(b) < 0 ? 99 : ORDER.indexOf(b)) || (a < b ? -1 : 1);
+      });
+      var cell = function (m, i) { return num((wk[i].by_service || {})[m]); };
+      var totals = wk.map(function (w, i) { return models.reduce(function (s, m) { return s + cell(m, i); }, 0); });
+      var local = wk.map(function (w, i) { return models.reduce(function (s, m) { return s + (isLocal(m) ? cell(m, i) : 0); }, 0); });
+      var named = wk.map(function (w, i) { return totals[i] - cell("unknown", i); });
+      return {weeks: wk.map(function (w) { return w.week || String(w.week_of || "").slice(5); }), weekOf: wk.map(function (w) { return w.week_of || ""; }),
+        models: models, cell: cell, totals: totals, local: local, named: named, sums: sums,
+        localShare: wk.map(function (w, i) { return named[i] ? local[i] / named[i] : null; })};
+    }
+
+    function headline(weekly, nowMs) {
+      var g = weekGrid(weekly, 2), L = g.weeks.length, cur = L - 1, prev = L - 2;
+      var top = null;
+      if (L) { g.models.forEach(function (m) { if (m !== "unknown" && (!top || g.cell(m, cur) > g.cell(top, cur))) { top = m; } }); }
+      if (top && !g.cell(top, cur)) { top = null; }
+
+      var d = new Date(nowMs || Date.now()), dow = (d.getUTCDay() + 6) % 7 + 1;
+      var start = L && g.weekOf[cur] ? Date.parse(g.weekOf[cur] + "T00:00:00Z") : NaN;
+      var thisWeek = isFinite(start) && (d - start) >= 0 && (d - start) < 7 * 864e5;
+      return {week: L ? g.weeks[cur] : null, units: L ? g.totals[cur] : null, last: L > 1 ? g.totals[prev] : null,
+        change: L > 1 && g.totals[prev] ? Math.round(100 * (g.totals[cur] - g.totals[prev]) / g.totals[prev]) : null,
+        localShare: L ? g.localShare[cur] : null, top: top, topUnits: top ? g.cell(top, cur) : null,
+        topShare: top && g.totals[cur] ? g.cell(top, cur) / g.totals[cur] : null, day: thisWeek ? dow : null, partial: thisWeek && dow < 7,
+        pace: thisWeek && dow < 7 && L ? Math.round(g.totals[cur] * 7 / dow) : (L ? g.totals[cur] : null),
+        paceChange: L > 1 && g.totals[prev] ? Math.round(100 * ((thisWeek && dow < 7 ? g.totals[cur] * 7 / dow : g.totals[cur]) - g.totals[prev]) / g.totals[prev]) : null};
+    }
+
+    function incidentType(title) {
+      return String(title || "").replace(/\(?\bTKT-\d+\)?/g, "").replace(/\b\d{4}-\d{2}-\d{2}\b/g, "").replace(/\(\s*[,;]?\s*\)/g, "").replace(/[\s:,-]+$/, "").replace(/\s{2,}/g, " ").trim() || "Other";
+    }
+    function weekStart(nowMs) { var d = new Date(nowMs); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); }
+    function groupIncidents(items, nowMs) {
+      var now = nowMs || Date.now(), wk = weekStart(now), by = {}, out = [];
+      (Array.isArray(items) ? items : []).forEach(function (i) {
+        var t = incidentType(i.title), at = Date.parse(i.at), g = by[t];
+        if (!g) { g = by[t] = {type: t, total: 0, week: 0, last7: 0, open: 0, latest: null, latestMs: -Infinity, items: [], cards: {}}; out.push(g); }
+        g.total++; g.items.push(i);
+        if (!i.resolved_at) { g.open++; }
+        if (i.card) { g.cards[i.card] = 1; }
+        if (isFinite(at)) {
+          if (at >= wk && at <= now) { g.week++; }
+          if (at >= now - 7 * 864e5 && at <= now) { g.last7++; }
+          if (at > g.latestMs) { g.latestMs = at; g.latest = i.at; }
+        }
+      });
+      out.forEach(function (g) { g.cards = Object.keys(g.cards).sort(); g.items.sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0); }); });
+      return out.sort(function (a, b) { return b.week - a.week || b.latestMs - a.latestMs || (a.type < b.type ? -1 : 1); });
+    }
+
+    function age(ts, nowMs, staleS) {
+      var t = Date.parse(ts), now = nowMs || Date.now();
+      if (!ts || !isFinite(t)) { return {s: null, text: "no time", stale: true}; }
+      var s = Math.max(0, Math.round((now - t) / 1000));
+      var text = s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago";
+      return {s: s, text: text, stale: s > (staleS || 1800)};
+    }
+
+    function when(ts, nowMs) {
+      var d = new Date(ts); if (!ts || isNaN(d)) { return ""; }
+      var hm = d.toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"});
+      return d.getTime() >= weekStart(nowMs || Date.now()) ? d.toLocaleDateString("en-US", {weekday: "short"}) + " " + hm
+        : d.toLocaleDateString("en-US", {month: "short", day: "numeric"}) + ", " + hm;
+    }
+    return {LOCAL: LOCAL, color: color, chart: chart, where: where, weekGrid: weekGrid, headline: headline,
+      incidentType: incidentType, groupIncidents: groupIncidents, age: age, when: when, weekStart: weekStart};
+  }
+  window.ConucoWidgets = {reg: {}, register: function (id, w) { this.reg[id] = w; }, core: runsCore()};
   var loaded = {};
   function loadScript(src) { return new Promise(function (res, rej) { if (loaded[src]) { return res(); } var s = document.createElement("script"); s.src = src; s.onload = function () { loaded[src] = 1; res(); }; s.onerror = rej; document.head.appendChild(s); }); }
   var VIEW = "internal";
@@ -1313,8 +1629,8 @@
   function widgetPage(name) {
     var m = $("#page"), g = gen;
     Promise.all([fetch("/api/widgets").then(function (r) { return r.json(); }), fetch("/api/layout/current").then(function (r) { return r.json(); })]).then(function (res) {
-      if (g !== gen) { return; }   // 1.38.2: the viewer already moved to another page
-      var cat = (res[0].data || []), lay = res[1].ok ? res[1].data : {view: "external", pages: {}};   // 1.35.0: a missing layout never shows internal widgets
+      if (g !== gen) { return; }
+      var cat = (res[0].data || []), lay = res[1].ok ? res[1].data : {view: "external", pages: {}};
       VIEW = lay.view === "external" ? "external" : "internal";
       var byId = {}; cat.forEach(function (w) { byId[w.id] = w; });
       var slots = (lay.pages && lay.pages[name]) || cat.filter(function (w) { return w.page === name; }).map(function (w) { return {widget: w.id, w: w.size && w.size.w || 6}; });
@@ -1345,12 +1661,12 @@
     var src = null;
     function save() {
       var keys = Array.prototype.map.call(m.querySelectorAll("section[data-k]"), function (c) { return c.getAttribute("data-k"); });
-      try { localStorage.setItem("conuco.order." + name, JSON.stringify(keys)); } catch (e) { /* private window: the order lasts until reload */ }
+      try { localStorage.setItem("conuco.order." + name, JSON.stringify(keys)); } catch (e) {  }
       var r = m.querySelector(".order-reset"); if (r) { r.classList.remove("hidden"); }
     }
     Array.prototype.forEach.call(m.querySelectorAll("section[data-k]"), function (c) {
       var g = c.querySelector(".grip"); if (!g) { return; }
-      g.addEventListener("dragstart", function (ev) { src = c; c.classList.add("dragging"); try { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", c.getAttribute("data-k")); ev.dataTransfer.setDragImage(c, 20, 20); } catch (e) { /* old browser */ } });
+      g.addEventListener("dragstart", function (ev) { src = c; c.classList.add("dragging"); try { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", c.getAttribute("data-k")); ev.dataTransfer.setDragImage(c, 20, 20); } catch (e) {  } });
       g.addEventListener("dragend", function () { c.classList.remove("dragging"); Array.prototype.forEach.call(m.querySelectorAll(".drop-before,.drop-after"), function (x) { x.classList.remove("drop-before", "drop-after"); }); src = null; });
       c.addEventListener("dragover", function (ev) {
         if (!src || src === c) { return; } ev.preventDefault();
@@ -1372,7 +1688,7 @@
       });
     });
     var rb = m.querySelector(".order-reset button");
-    if (rb) { rb.onclick = function () { try { localStorage.removeItem("conuco.order." + name); } catch (e) { /* nothing saved */ } go(name); }; }
+    if (rb) { rb.onclick = function () { try { localStorage.removeItem("conuco.order." + name); } catch (e) {  } go(name); }; }
   }
 
   function mountWidget(w, slot, pageName, opts) {
@@ -1389,12 +1705,12 @@
           var data = {}; pairs.forEach(function (p) { data[p[0]] = p[1]; });
           var el = $("#" + slot + " .body"); if (!el) { return; } el.classList.remove("muted"); el.className = "body w-" + w.id;
           var miss = w.data.filter(function (n) { return data[n] == null; }).concat(w.missing || []);
-          if (w.needs && miss.length && miss.length === w.data.length + (w.missing || []).length) {   // 1.40.0: a picked widget whose source is missing
+          if (w.needs && miss.length && miss.length === w.data.length + (w.missing || []).length) {
             var same = Array.prototype.some.call(document.querySelectorAll("#page .needs[data-needs]"), function (n) { return n.getAttribute("data-needs") === w.needs && !el.contains(n); });
-            var card = $("#" + slot); if (same && card) { card.style.display = "none"; card.setAttribute("data-needs-hidden", "1"); return; }   // one box per missing source on a page
+            var card = $("#" + slot); if (same && card) { card.style.display = "none"; card.setAttribute("data-needs-hidden", "1"); return; }
             el.innerHTML = '<div class="needs" data-needs="' + esc(w.needs) + '"><b>Needs ' + esc(w.needs) + '.</b><div class="muted">It starts working once that is in place. To hide it, turn it off under Settings, Widgets.</div></div>'; return;
           }
-          var shown = $("#" + slot); if (shown && shown.getAttribute("data-needs-hidden")) { shown.removeAttribute("data-needs-hidden"); shown.style.display = ""; }   // its source arrived (only a card the needs box hid; the setup guide hides others)
+          var shown = $("#" + slot); if (shown && shown.getAttribute("data-needs-hidden")) { shown.removeAttribute("data-needs-hidden"); shown.style.display = ""; }
           try { ConucoWidgets.reg[w.id].render(el, data, ctx(pageName, opts)); } catch (e) { el.innerHTML = w.needs ? '<div class="needs"><b>This widget needs ' + esc(w.needs) + '.</b></div>' : '<span class="muted">widget error</span>'; }
         }).catch(function (e) { fail(slot, e); });
       });
@@ -1412,18 +1728,20 @@
       var trState = !tr.result ? "grey" : /pass/i.test(tr.result) && !/partial|fail/i.test(tr.result) ? "green" : "amber";
       var worst = n.red ? "red" : (n.amber || (sync.partial) || trState === "amber") ? "amber" : "green";
       var label = { red: "Needs attention", amber: "Running with warnings", green: "All systems normal" }[worst];
-      function tile(state, title, big, sub) { return '<div class="tile env">' + dot(state) + '<div class="l">' + esc(title) + '</div><div class="big">' + esc(big) + '</div><div class="s">' + esc(sub) + "</div></div>"; }
-      var h = '<div class="envhead">' + dot(worst) + "<b>" + esc(label) + '</b><span class="muted"> · ' + esc(jobs.length) + " jobs watched</span></div>" +
-        '<div class="tiles envtiles">' +
-        tile(n.red ? "red" : "green", "Failed jobs", String(n.red), n.red ? "see below" : "none") +
-        tile(n.amber ? "amber" : "green", "Below the bar", String(n.amber), n.amber ? "ran, not clean" : "none") +
-        tile("green", "Running or scheduled", String(n.green), (n.grey ? n.grey + " held by freeze" : "none held")) +
-        tile(needs ? "amber" : "green", "Waiting on you", String(needs), needs ? "approvals and tasks" : "nothing") +
-        tile(sync.partial ? "amber" : "green", "Board sync", String(sync.cards || 0) + " cards", String(sync.at || "").replace("T", " ").slice(0, 16)) +
-        tile(trState, "Training", String(tr.result || "none"), String(tr.run || "")) +
-        tile("green", "Release", String(rel.name || "-"), "dashboard " + String(rel.dashboard || "")) + "</div>";
+      var cls = { red: "crit", amber: "warn", green: "ok", grey: "" };
+      function num(v) { return /^\d{4,}$/.test(v) ? Number(v).toLocaleString("en-US") : v; }
+      function tile(state, title, big, sub, href) { big = num(big); return '<a class="ds-kpi ' + (state === "red" ? "crit" : state === "amber" ? "warn" : "") + '" href="' + (href || "#health-summary") + '"><span class="k-l">' + esc(title) + '</span><span class="k-v' + (String(big).length > 7 ? " sm" : "") + '">' + esc(big) + '</span><span class="k-n">' + esc(sub) + "</span></a>"; }
+      var h = '<div class="envhead"><span class="ds-chip ' + cls[worst] + '">' + dot(worst) + esc(label) + '</span><span class="muted">' + esc(jobs.length) + " jobs watched</span></div>" +
+        '<div class="ds-kpis envkpis">' +
+        tile(needs ? "amber" : "green", "Waiting on you", String(needs), needs ? "approvals and tasks" : "nothing waiting", "#approvals") +
+        tile(n.red ? "red" : "green", "Failed jobs", String(n.red), n.red ? "open Jobs for detail" : "none", "#jobs") +
+        tile(n.amber ? "amber" : "green", "Below the bar", String(n.amber), n.amber ? "ran, not clean" : "none", "#jobs") +
+        tile("green", "Running or scheduled", String(n.green), (n.grey ? n.grey + " held by freeze" : "none held"), "#jobs") +
+        tile(sync.partial ? "amber" : "green", "Board sync", String(sync.cards || 0), "cards · " + String(sync.at || "").replace("T", " ").slice(11, 16), "#backlog") +
+        tile(trState, "Training", String(tr.result || "None"), String(tr.run || "no run yet"), "#health-summary") +
+        tile("green", "Release", String(rel.dashboard || "-"), String(rel.name || ""), "#health-summary") + "</div>";
       var bad = jobs.filter(function (j) { return j.state === "red" || j.state === "amber"; });
-      if (bad.length) { h += bad.map(function (j) { return '<div class="row" data-job="' + esc(j.ref.id) + '">' + dot(j.state) + '<div class="t">' + esc(j.text) + "</div></div>"; }).join(""); }
+
       fill("envstat", h);
     }).catch(function (e) { fail("envstat", e); });
   }
@@ -1498,11 +1816,11 @@
       if (sel) {
         sel.innerHTML = Object.keys(mm.roles || {}).map(function (k) { var r = mm.roles[k]; return '<option value="' + esc(k) + '"' + (k === VIEWAS ? " selected" : "") + ">" + esc(r.label) + (r.product !== "core" ? " (" + esc(r.product) + ")" : "") + "</option>"; }).join("");
         if (!mm.roles || !mm.roles[VIEWAS]) { VIEWAS = mm.roles && !mm.roles.owner && Object.keys(mm.roles)[0] || "owner"; sel.value = VIEWAS; }
-        var vlab = sel.closest ? sel.closest("label") : null;   // 1.40.0: one role (the adopter's admin) needs no preview picker
+        var vlab = sel.closest ? sel.closest("label") : null;
         if (vlab) { vlab.classList.toggle("hidden", Object.keys(mm.roles || {}).length < 2); }
-        sel.onchange = function () { VIEWAS = sel.value; try { localStorage.setItem("conuco.viewas", VIEWAS); } catch (e) { /* preview only */ } go(page); };
+        sel.onchange = function () { VIEWAS = sel.value; try { localStorage.setItem("conuco.viewas", VIEWAS); } catch (e) {  } go(page); };
       }
-    }).catch(function () { /* older server: Home only */ });
+    }).catch(function () {  });
   }
   $("#treebtn").onclick = function () { showLoader(false); };
   setInterval(function () { $("#clock").textContent = new Date().toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"}); }, 1000);
@@ -1512,16 +1830,16 @@
   function siteSetup() {
     return api("site").then(function (s) {
       SITE = s;
-      if (s.home_widgets) { window.CONUCO_EDITION = "tester"; }   // 1.40.0: widgets word their notes for the adopter
+      if (s.home_widgets) { window.CONUCO_EDITION = "tester"; }
       var b = s.brand || {};
       if (b.name) { $("#bmname").textContent = b.name; }
       if (b.sub) { $("#bmsub").textContent = b.sub; }
-      if (b.name && b.name !== "CONUCO") {   // 1.35.0: a customer brand names the load screen too
+      if (b.name && b.name !== "CONUCO") {
         Array.prototype.forEach.call(document.querySelectorAll(".loader-text .brand"), function (el) { el.textContent = b.name; });
         Array.prototype.forEach.call(document.querySelectorAll(".loader-text .tag"), function (el) { el.textContent = b.sub || ""; });
       }
       document.title = (b.title || "Conuco v1") + (s.role === "prod" ? "" : " | " + s.label);
-      if (s.home_widgets && $("#treebtn")) { $("#treebtn").classList.add("hidden"); }   // 1.40.0: the adopter edition has no Conuco tree
+      if (s.home_widgets && $("#treebtn")) { $("#treebtn").classList.add("hidden"); }
       if (/^#[0-9A-Fa-f]{6}$/.test(s.color || "")) { document.documentElement.style.setProperty("--site", s.color); }
       document.body.classList.add("site-" + String(s.role).replace(/[^a-z]/g, ""));
       var local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
@@ -1536,10 +1854,23 @@
       var ban = $("#sitebanner");
       if (s.banner) { ban.textContent = s.banner; ban.classList.remove("hidden"); } else { ban.classList.add("hidden"); }
 
-    }).catch(function () { /* no site data (older server): every page stays */ });
+    }).catch(function () {  });
   }
   freezeBanner(); version();
 
 
   siteSetup().then(function () { hardware(); }).then(menuSetup).then(function () { go(page); showLoader(true); });
+  appShell();
 })();
+
+
+
+
+function appShell() {
+  try {
+    var h = location.hostname;
+    if (!("serviceWorker" in navigator) || !window.isSecureContext || location.protocol !== "https:" ||
+        h === "127.0.0.1" || h === "localhost") { return; }
+    navigator.serviceWorker.register("/sw.js", {scope: "/"}).catch(function () {  });
+  } catch (e) {  }
+}

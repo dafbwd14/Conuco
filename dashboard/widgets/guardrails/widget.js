@@ -8,7 +8,7 @@
     render: function (el, data, ctx) {
       var g = data.guardrails;
       if (!g) { el.innerHTML = "<div class=\"w-muted\">Guardrails are set on the admin site.</div>"; return; }
-      if (el.__ready) { return; }   // keep unsaved edits through refreshes
+      if (el.__ready) { return; }
       el.__ready = true;
       var doc = g.doc, saved = g.saved || {}, preset = saved.preset || "medium", custom = saved.custom || {};
       function draw() {

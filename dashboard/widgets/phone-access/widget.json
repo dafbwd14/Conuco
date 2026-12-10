@@ -1,0 +1,20 @@
+{
+ "id": "phone-access",
+ "title": "Phone app",
+ "version": "1.0.0",
+ "page": "phone",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 5
+ },
+ "refresh_s": 120,
+ "data": [
+  "mobile"
+ ],
+ "entry": "widget.js",
+ "description": "Phone app access over the instance's own private network: on or off, a live check over the tailnet, certificate days left and the last smoke test, summary first; the fingerprint, addresses and how to turn it on or off behind a click.",
+ "pages": [
+  "phone"
+ ]
+}
