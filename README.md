@@ -42,6 +42,16 @@ We are doing that in three ways:
 
 The farm runs on Grok Bot, Claude, ChatGPT, Gemini, Perplexity and Cursor, with a shared work board and a written charter.
 
+## Coa
+
+**Conuco's Coa helps you dig for the right answer.**
+
+- **What it is.** Coa is Conuco's own memory layer, named for the digging stick used on a conuco. It is a small service that runs at home. It answers three kinds of request: the few notes that answer a question, the full standing rules for a job, and linked notes that only answer together. No model runs inside it.
+- **Where it sits.** In the background, between the dashboard and every model. The dashboard is the front door and Coa has no page of its own. When a prompt goes out, Coa digs in the Brain and hands the model only what it needs.
+- **What it is not.** It is not the Brain and it is not a model. The Brain stays the record. Coa never writes to it, never rewrites a note, and never decides which note is current. It follows the Brain's own marks.
+
+Coa is in testing and has not been released.
+
 ## What you will find here
 
 - **Published bots.** Profiles and templates for bots that have passed training and fill a gap on the marketplace.
