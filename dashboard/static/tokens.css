@@ -4,23 +4,23 @@
 
 
 :root{
-  --bg:#0A0D18;
-  --panel:#11162A;
-  --panel-2:#171D33;
-  --panel-3:#1E2640;
-  --line:#232B45;
-  --line-2:#323D5E;
-  --text:#E8EAF2;
-  --muted:#A4ACC2;
-  --faint:#7A84A0;
-  --accent:#4F8DF7;
-  --accent-2:#A4ACC2;
-  --brand:#D4A24C;
-  --cream:#EFE6CF;
+  --bg:#0A0D18;        /* page */
+  --panel:#11162A;     /* card */
+  --panel-2:#171D33;   /* tile, inset, input */
+  --panel-3:#1E2640;   /* hover, selected */
+  --line:#232B45;      /* card and tile border */
+  --line-2:#323D5E;    /* control border */
+  --text:#E8EAF2;      /* primary ink, 14.9:1 on the card */
+  --muted:#A4ACC2;     /* secondary ink, 7.6:1 */
+  --faint:#7A84A0;     /* tertiary ink, 4.6:1 */
+  --accent:#4F8DF7;    /* links, focus, selected tab, primary button */
+  --accent-2:#A4ACC2;  /* was gold headings; headings are now neutral ink */
+  --brand:#D4A24C;     /* gold: wordmark and brand art only, never a status */
+  --cream:#EFE6CF;     /* wordmark */
   --earth:#323D5E;
   --green:#3DBE7A; --amber:#E7A93A; --red:#F0525B; --grey:#6B7592; --blue:#4F8DF7;
   --navy:#1F4FA8; --scarlet:#BA0C2F;
-  --wm-opacity:.07; --wm-saturate:.55;
+  --wm-opacity:.07; --wm-saturate:.55;   /* Console watermark strength (1.44.3) */
   --radius:8px; --gap:16px;
   --font:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,Roboto,sans-serif;
   --mono:"SF Mono","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;

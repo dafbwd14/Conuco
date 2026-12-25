@@ -27,6 +27,7 @@
     <button data-group="library">Library</button><button data-group="settings">Settings</button>
   </nav>
   <label class="viewas" title="Preview what each role sees (one component set; per-user sign-in comes with the OIDC broker)"><span>View as</span> <select id="viewas"><option value="owner">Owner</option></select></label>
+  <button id="guidebtn" class="treebtn hidden" title="Show the Start here guide on Home">Guide</button>
   <button id="treebtn" class="treebtn" title="Show the Conuco tree">Tree</button>
   <div id="clock" class="clock"></div>
 </header>
@@ -34,6 +35,8 @@
 <div id="sitebanner" class="sitebanner hidden"></div>
 <div id="freeze" class="freeze hidden"></div>
 <div id="hw" class="hw"></div>
+<div id="nopage" class="nopage hidden" role="status"></div>
+<h1 id="ptitle" class="vh">Home</h1>
 <main id="page"></main>
 <div id="modal" class="modal hidden"></div>
 <script src="/static/hardware.js"></script>

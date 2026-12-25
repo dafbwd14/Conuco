@@ -46,6 +46,7 @@ pass
 
 
 
+
 import ipaddress
 import json
 import os
@@ -58,31 +59,120 @@ MAX_LOG_LINES = 40
 MAX_NOTE = 4000
 MAX_LOG_BYTES = 262144
 
-_SECRET_KEY = (r"(?:password|passwd|passphrase|pwd|secret|client[\s_-]?secret|token|access[\s_-]?token|refresh[\s_-]?token"
-               r"|api[\s_-]?key|apikey|private[\s_-]?key|auth|authorization|cookie|session(?:[\s_-]?id)?|credentials?)")
-_IDENT_KEY = r"(?:user(?:[\s_-]?name)?|login|owner|host(?:[\s_-]?name)?|e-?mail|ip(?:[\s_-]?addr(?:ess)?)?|address|home|path)"
+_SECRET_KEY = (
+    r"(?:password|passwd|passphrase|pwd|secret|client[\s_-]?secret|token|access[\s_-]?token|refresh[\s_-]?token"
+    r"|api[\s_-]?key|apikey|private[\s_-]?key|auth|authorization|cookie|session(?:[\s_-]?id)?|credentials?)"
+)
+_IDENT_KEY = (
+    r"(?:user(?:[\s_-]?name)?|login|owner|host(?:[\s_-]?name)?|e-?mail|ip(?:[\s_-]?addr(?:ess)?)?|address|home|path)"
+)
 SECRET_KEY_RE = re.compile(r"(?i)^[\w.-]*(?:" + _SECRET_KEY + r"|" + _IDENT_KEY + r")[\w.-]*$")
 
 _QUOTED_OR_BARE = r"(?:\"(?:[^\"\\]|\\.){0,4000}\"?|'(?:[^'\\]|\\.){0,4000}'?|[^\s\"',;}]+)"
-OWN_FILES = ("adopter.py", "ai_bridge.py", "auth.py", "bugreport.py", "content_pkg.py", "conuco_core.py", "conuco_sites.py",
-             "discovery.py", "server.py", "site_intake.py", "login.js", "app.js", "index.html", "login.html")
+OWN_FILES = (
+    "adopter.py",
+    "ai_bridge.py",
+    "auth.py",
+    "bugreport.py",
+    "content_pkg.py",
+    "conuco_core.py",
+    "conuco_sites.py",
+    "discovery.py",
+    "server.py",
+    "site_intake.py",
+    "login.js",
+    "app.js",
+    "index.html",
+    "login.html",
+)
 
-_FILE_EXT = ("py", "pyc", "js", "mjs", "ts", "json", "jsonl", "log", "txt", "md", "html", "htm", "css", "sh", "plist",
-             "yaml", "yml", "toml", "db", "sqlite", "csv", "conf", "cfg", "ini", "err", "out", "tar", "gz", "tgz", "zip",
-             "png", "jpg", "jpeg", "svg", "pdf", "lock", "pid", "sock", "tmp", "bak", "old", "jinja", "j2", "env", "c",
-             "h", "so", "dylib", "app", "command", "service", "timer", "rs", "go", "rb", "pl", "xml", "gguf", "bin")
-_HOST_RE = re.compile(r"(?i)(?<![\w.@-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z][a-z0-9-]{1,62}))(?![\w-]|\.[a-z0-9])")
+_FILE_EXT = (
+    "py",
+    "pyc",
+    "js",
+    "mjs",
+    "ts",
+    "json",
+    "jsonl",
+    "log",
+    "txt",
+    "md",
+    "html",
+    "htm",
+    "css",
+    "sh",
+    "plist",
+    "yaml",
+    "yml",
+    "toml",
+    "db",
+    "sqlite",
+    "csv",
+    "conf",
+    "cfg",
+    "ini",
+    "err",
+    "out",
+    "tar",
+    "gz",
+    "tgz",
+    "zip",
+    "png",
+    "jpg",
+    "jpeg",
+    "svg",
+    "pdf",
+    "lock",
+    "pid",
+    "sock",
+    "tmp",
+    "bak",
+    "old",
+    "jinja",
+    "j2",
+    "env",
+    "c",
+    "h",
+    "so",
+    "dylib",
+    "app",
+    "command",
+    "service",
+    "timer",
+    "rs",
+    "go",
+    "rb",
+    "pl",
+    "xml",
+    "gguf",
+    "bin",
+)
+_HOST_RE = re.compile(
+    r"(?i)(?<![\w.@-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z][a-z0-9-]{1,62}))(?![\w-]|\.[a-z0-9])"
+)
 _IP4_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?![\w]|\.\d)")
-_IP6_RE = re.compile(r"(?i)(?<![\w:.])((?:[0-9a-f]{0,4}:){2,7}(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]{0,4})(?:%[\w.-]+)?)(?![\w:.])")
+_IP6_RE = re.compile(
+    r"(?i)(?<![\w:.])((?:[0-9a-f]{0,4}:){2,7}(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]{0,4})(?:%[\w.-]+)?)(?![\w:.])"
+)
 
 _RULES = [
 
-    (re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----", re.S), "[key removed]"),
-    (re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*\Z", re.S), "[key removed]"),
-    (re.compile(r"\A(?:(?!-----BEGIN ).)*?-----END [A-Z0-9 ]*PRIVATE KEY-----", re.S), "[key removed]"),
+    (re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE[ ]KEY-----.*?-----END [A-Z0-9 ]*PRIVATE[ ]KEY-----", re.S), "[key removed]"),
+    (re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE[ ]KEY-----.*\Z", re.S), "[key removed]"),
+    (re.compile(r"\A(?:(?!-----BEGIN ).)*?-----END [A-Z0-9 ]*PRIVATE[ ]KEY-----", re.S), "[key removed]"),
 
-    (re.compile(r"(?im)(\b(?:set-cookie|cookie|authorization|proxy-authorization|x-api-key|x-auth-token)\s*:\s*).*$"), r"\1[removed]"),
-    (re.compile(r"\b(?:ghp|gho|ghs|ghu|ghr|github_pat|glpat|xox[abprs]|sk-ant|sk|hf|tskey|npm|pk|rk)[-_][A-Za-z0-9_-]{8,}"), "[token removed]"),
+    (
+        re.compile(
+            r"(?im)(\b(?:set-cookie|cookie|authorization|proxy-authorization|x-api-key|x-auth-token)\s*:\s*).*$"
+        ),
+        r"\1[removed]",
+    ),
+    (
+        re.compile(
+            r"\b(?:ghp|gho|ghs|ghu|ghr|github_pat|glpat|xox[abprs]|sk-ant|sk|hf|tskey|npm|pk|rk)[-_][A-Za-z0-9_-]{8,}"
+        ),
+        "[token removed]",
+    ),
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[token removed]"),
     (re.compile(r"\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}"), "[token removed]"),
 
@@ -91,7 +181,12 @@ _RULES = [
     (re.compile(r"(?i)(" + _SECRET_KEY + r"[\"']?\s*[:=]\s*)" + _QUOTED_OR_BARE), r"\1[removed]"),
     (re.compile(r"(?i)(\b" + _IDENT_KEY + r"[\"']?\s*[:=]\s*)" + _QUOTED_OR_BARE), r"\1[removed]"),
     (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s@]+@"), r"\1[user:pass removed]@"),
-    (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://(?:\[user:pass removed\]@)?)(?!(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/\s]|$))[^/\s?#\]\[]+(?:\[[^\]]*\])?"), r"\1[host removed]"),
+    (
+        re.compile(
+            r"(?i)\b([a-z][a-z0-9+.-]*://(?:\[user:pass removed\]@)?)(?!(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/\s]|$))[^/\s?#\]\[]+(?:\[[^\]]*\])?"
+        ),
+        r"\1[host removed]",
+    ),
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[email removed]"),
     (re.compile(r"(?<![\w.-])[A-Za-z0-9._-]+@[A-Za-z0-9._-]+"), "[user@host removed]"),
     (re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b"), "[mac removed]"),
@@ -186,9 +281,22 @@ def machine_words():
 
 
 import builtins as _builtins
-KNOWN_CLASSES = frozenset([n for n in dir(_builtins) if n.endswith(("Error", "Exception", "Warning", "Exit", "Interrupt"))]
-                          + ["URLError", "HTTPError", "JSONDecodeError", "SSLError", "SSLCertVerificationError",
-                             "IncompleteRead", "RemoteDisconnected", "NotAvailable", "timeout", "gaierror"])
+
+KNOWN_CLASSES = frozenset(
+    [n for n in dir(_builtins) if n.endswith(("Error", "Exception", "Warning", "Exit", "Interrupt"))]
+    + [
+        "URLError",
+        "HTTPError",
+        "JSONDecodeError",
+        "SSLError",
+        "SSLCertVerificationError",
+        "IncompleteRead",
+        "RemoteDisconnected",
+        "NotAvailable",
+        "timeout",
+        "gaierror",
+    ]
+)
 _DIAG_KIND = re.compile(r"\b([A-Za-z][A-Za-z0-9]{2,40})\b")
 FEED_STATES = frozenset(["ok", "not available"]) | KNOWN_CLASSES
 EDITIONS = ("owner", "tester", "adopter", "open")
@@ -204,12 +312,15 @@ def _os_release(raw):
     pass
     m = re.match(r"\d{1,4}(?:\.\d{1,4}){0,3}", str(raw or ""))
     return m.group(0) if m else ""
-_DIAG_WHERE = re.compile(r"\b(" + "|".join(re.escape(f) for f in OWN_FILES if f.endswith(".py")) + r")\"?,? (?:line |:)(\d{1,6})\b")
+
+
+_DIAG_WHERE = re.compile(
+    r"\b(" + "|".join(re.escape(f) for f in OWN_FILES if f.endswith(".py")) + r")\"?,? (?:line |:)(\d{1,6})\b"
+)
 
 
 def diagnostics(path, n=MAX_LOG_LINES):
     pass
-
 
     if not path or not os.path.isfile(path) or os.path.islink(path):
         return [], "missing"
@@ -259,13 +370,27 @@ def version_check(running, latest, extra=()):
     r_txt, l_txt = r_ok or "a version this report cannot show", l_ok or "a version this report cannot show"
     kr, kl = _vkey(r_ok), _vkey(l_ok)
     if not l_ok or kl is None or kr is None:
-        return {"state": "unknown", "message": "This box has no record of a newer version. If you know of one, update first."}
+        return {
+            "state": "unknown",
+            "message": "This box has no record of a newer version. If you know of one, update first.",
+        }
     if kr < kl:
-        return {"state": "behind", "message": "You run %s and %s is out. Only the latest version is supported: please update, then check the bug is still there." % (r_txt, l_txt)}
+        return {
+            "state": "behind",
+            "message": "You run %s and %s is out. Only the latest version is supported: please update, then check the bug is still there."
+            % (r_txt, l_txt),
+        }
     if kr > kl:
-        return {"state": "ahead", "message": "You run %s, newer than the newest version this box knows of (%s)." % (r_txt, l_txt)}
+        return {
+            "state": "ahead",
+            "message": "You run %s, newer than the newest version this box knows of (%s)." % (r_txt, l_txt),
+        }
     if _vsuffix(r_ok) != _vsuffix(l_ok):
-        return {"state": "other-build", "message": "You run %s and the newest this box knows of is %s, another build of the same version. Update to that build, then check the bug is still there." % (r_txt, l_txt)}
+        return {
+            "state": "other-build",
+            "message": "You run %s and the newest this box knows of is %s, another build of the same version. Update to that build, then check the bug is still there."
+            % (r_txt, l_txt),
+        }
     return {"state": "current", "message": "You run the latest version this box knows of (%s)." % r_txt}
 
 
@@ -298,15 +423,16 @@ def _dash(info, known_sites):
     ver = str(info.get("version") or "")
     com = str(info.get("commit") or "")
     site = str(info.get("site") or "")
-    return {"version": _safe_version(ver) or "[other]",
-            "edition": ed if ed in EDITIONS else "[other]",
-            "site": site if site in set(known_sites or ()) else "[site]",
-            "commit": com if re.fullmatch(r"[0-9a-f]{7,40}", com) else ""}
+    return {
+        "version": _safe_version(ver) or "[other]",
+        "edition": ed if ed in EDITIONS else "[other]",
+        "site": site if site in set(known_sites or ()) else "[site]",
+        "commit": com if re.fullmatch(r"[0-9a-f]{7,40}", com) else "",
+    }
 
 
 def build(info, feeds, log_path, note="", latest=None, clock=time.time, known_feeds=(), known_sites=()):
     pass
-
 
     words = machine_words()
     info = info or {}
@@ -317,8 +443,13 @@ def build(info, feeds, log_path, note="", latest=None, clock=time.time, known_fe
         "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(clock())),
         "dashboard": _dash(info, known_sites),
         "version_check": vc,
-        "system": {"python": platform.python_version(), "os": platform.system(), "os_release": _os_release(platform.release()),
-                   "machine": platform.machine(), "container": os.environ.get("CONUCO_CONTAINER") == "1"},
+        "system": {
+            "python": platform.python_version(),
+            "os": platform.system(),
+            "os_release": _os_release(platform.release()),
+            "machine": platform.machine(),
+            "container": os.environ.get("CONUCO_CONTAINER") == "1",
+        },
         "feeds": _feeds(feeds, known_feeds),
         "log": log,
         "log_status": log_status,

@@ -1,7 +1,7 @@
 {
  "id": "release-pipeline",
  "title": "Release pipeline and outsites",
- "version": "1.1.0",
+ "version": "1.1.1",
  "page": "releases",
  "tag": "external",
  "size": {

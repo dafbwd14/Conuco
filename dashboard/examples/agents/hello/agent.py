@@ -5,6 +5,7 @@ pass
 
 
 
+
 import datetime
 import json
 import os
@@ -50,14 +51,24 @@ def main():
         print("kill switch is on; did nothing")
         return 0
     guard = (read(os.environ.get("CONUCO_GUARDRAILS") or "", {}) or {}).get("effective", {})
-    log("started", "may: " + (", ".join(MAY) or "nothing") + "; local model only: %s" % bool(guard.get("local_model_only")))
+    log(
+        "started",
+        "may: " + (", ".join(MAY) or "nothing") + "; local model only: %s" % bool(guard.get("local_model_only")),
+    )
 
 
     q = os.path.join(AGENT_DIR, "approvals", "tidy-notes.json")
     d = os.path.join(AGENT_DIR, "approvals", "tidy-notes.decision.json")
     if not os.path.exists(q):
-        write(q, {"title": "Tidy the notes folder?", "risk": "low", "asked": now(),
-                  "detail": "The hello agent would sort the files in its own notes folder by date. Nothing is deleted."})
+        write(
+            q,
+            {
+                "title": "Tidy the notes folder?",
+                "risk": "low",
+                "asked": now(),
+                "detail": "The hello agent would sort the files in its own notes folder by date. Nothing is deleted.",
+            },
+        )
         log("asked", "tidy-notes")
     elif os.path.exists(d):
         answer = (read(d, {}) or {}).get("decision")
@@ -75,8 +86,14 @@ def main():
 
     ln = os.path.join(AGENT_DIR, "lessons", "ask-first.json")
     if not os.path.exists(ln):
-        write(ln, {"title": "Ask before changing files", "at": now(),
-                   "body": "Write the question to approvals/ and wait for the decision file before any change."})
+        write(
+            ln,
+            {
+                "title": "Ask before changing files",
+                "at": now(),
+                "body": "Write the question to approvals/ and wait for the decision file before any change.",
+            },
+        )
         log("proposed lesson", "ask-first")
     log("finished")
     print("hello: checked in, %d permission(s)" % len(MAY))

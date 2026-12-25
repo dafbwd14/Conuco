@@ -1,0 +1,17 @@
+{
+ "id": "app-packages",
+ "title": "Apps and add-ons",
+ "version": "1.0.0",
+ "page": "sites",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 5
+ },
+ "refresh_s": 60,
+ "data": [
+  "apps"
+ ],
+ "entry": "widget.js",
+ "description": "Packages in the apps folder (one conuco-manifest.json each): manifest and file-hash checks and each app's own status, counts first. Read only; nothing is loaded or run."
+}

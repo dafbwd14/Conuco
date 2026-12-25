@@ -27,6 +27,7 @@ pass
 
 
 
+
 import argparse
 import datetime
 import fcntl
@@ -41,9 +42,10 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SITES_FILE = os.path.join(HERE, "sites.json")
 ROLES = ("admin", "test", "prod")
@@ -53,7 +55,7 @@ COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 REPO = os.path.expanduser("~/conuco-code/release-repo")
 BASE = os.path.expanduser("~/Library/Application Support/conuco-dashboard")
-RUNNER = os.path.expanduser("~/.conuco/runner")
+RUNNER = os.path.join(os.path.abspath(os.path.expanduser(os.environ.get("CONUCO_HOME") or "~/.conuco")), "runner")
 KEEP_BUILDS = 3
 SELFTEST_TIMEOUT = 900
 RUNTIMES = ("native", "container")
@@ -65,27 +67,82 @@ DOCKER_CANDIDATES = ("/opt/homebrew/bin/docker", "/usr/local/bin/docker", "/usr/
 TEST_STATE = os.path.expanduser("~/.conuco-sites")
 
 
-CUSTOMER_FILE = os.path.expanduser("~/.conuco/customer.json")
+CUSTOMER_FILE = os.path.join(
+    os.path.abspath(os.path.expanduser(os.environ.get("CONUCO_HOME") or "~/.conuco")), "customer.json"
+)
 
 
 
 
 
-OPS_PAGES = ["home", "workbench-summary", "health-summary", "library-summary", "handoffs", "approvals", "backlog", "active", "done", "lessons-queue", "console", "jobs", "farm", "status",
-             "lessons", "brain", "research", "notes", "runbook"]
-ADMIN_PAGES = ["roles", "guardrails", "onboarding", "bridge", "branding", "killswitch", "setup", "intake", "friends",
-               "sites", "infra", "releases", "updates", "phone", "lessons", "notes", "runbook"]
-PAGES = {"prod": OPS_PAGES, "admin": ["home"] + ADMIN_PAGES,
-         "test": OPS_PAGES + [p for p in ADMIN_PAGES if p not in OPS_PAGES]}
+OPS_PAGES = [
+    "home",
+    "workbench-summary",
+    "health-summary",
+    "library-summary",
+    "handoffs",
+    "approvals",
+    "backlog",
+    "active",
+    "done",
+    "lessons-queue",
+    "console",
+    "jobs",
+    "farm",
+    "status",
+    "lessons",
+    "brain",
+    "research",
+    "notes",
+    "runbook",
+]
+ADMIN_PAGES = [
+    "roles",
+    "guardrails",
+    "onboarding",
+    "bridge",
+    "branding",
+    "killswitch",
+    "setup",
+    "intake",
+    "friends",
+    "sites",
+    "infra",
+    "releases",
+    "updates",
+    "phone",
+    "lessons",
+    "notes",
+    "runbook",
+]
+PAGES = {
+    "prod": OPS_PAGES,
+    "admin": ["home"] + ADMIN_PAGES,
+    "test": OPS_PAGES + [p for p in ADMIN_PAGES if p not in OPS_PAGES],
+}
 
-ADMIN_WRITES = ("/api/admin/promote", "/api/intake/save", "/api/intake/check", "/api/intake/keyref",
-                "/api/intake/discover", "/api/bridge/save", "/api/shadow/reveal", "/api/shadow/promote",
-                "/api/onboarding/save", "/api/guardrails/save", "/api/updates/save", "/api/instance/build",
-                "/api/instance/save", "/api/branding/save", "/api/killswitch/set")
+ADMIN_WRITES = (
+    "/api/admin/promote",
+    "/api/intake/save",
+    "/api/intake/check",
+    "/api/intake/keyref",
+    "/api/intake/discover",
+    "/api/bridge/save",
+    "/api/shadow/reveal",
+    "/api/shadow/promote",
+    "/api/onboarding/save",
+    "/api/guardrails/save",
+    "/api/updates/save",
+    "/api/instance/build",
+    "/api/instance/save",
+    "/api/branding/save",
+    "/api/killswitch/set",
+)
 
 
 class SiteError(Exception):
     pass
+
 
 
 
@@ -116,12 +173,22 @@ def load(path=None):
             raise SiteError("sites[%d].host_runtime must be native or container (prod is installed natively)" % i)
         ids.add(sid)
         ports.add(port)
-        sites.append({"id": sid, "label": str(s.get("label") or sid)[:20], "role": role, "branch": branch,
-                      "port": port, "color": color, "host_runtime": runtime})
+        sites.append(
+            {
+                "id": sid,
+                "label": str(s.get("label") or sid)[:20],
+                "role": role,
+                "branch": branch,
+                "port": port,
+                "color": color,
+                "host_runtime": runtime,
+            }
+        )
     if ids != set(SITE_IDS):
         raise SiteError("sites.json must list admin, dev, preprod and prod")
-    if [x for x in sites if x["id"] == "prod"][0]["role"] != "prod" or \
-            [x for x in sites if x["id"] == "admin"][0]["role"] != "admin":
+    if [x for x in sites if x["id"] == "prod"][0]["role"] != "prod" or [x for x in sites if x["id"] == "admin"][0][
+        "role"
+    ] != "admin":
         raise SiteError("prod must have role prod and admin role admin")
     promos = []
     for pair in doc.get("promotions") or []:
@@ -163,21 +230,49 @@ def public_view(site, doc=None, commit="", env=None):
     pass
     doc = doc or load()
     boxed = in_container(env)
-    banner = "" if site["role"] == "prod" else ("%s site: builds from branch %s. Not production." % (site["label"], site["branch"]))
+    banner = (
+        ""
+        if site["role"] == "prod"
+        else ("%s site: builds from branch %s. Not production." % (site["label"], site["branch"]))
+    )
     if boxed and site["role"] != "prod":
         banner += " Runs in a container: the host's launchd jobs, Keychain and Console are not visible here."
-    return {"id": site["id"], "label": site["label"], "role": site["role"], "branch": site["branch"],
-            "port": site["port"], "color": site["color"], "commit": commit, "pages": pages(site["role"]),
-            "container": boxed, "banner": banner,
-            "sites": [{"id": s["id"], "label": s["label"], "role": s["role"], "port": s["port"],
-                       "color": s["color"], "branch": s["branch"]} for s in doc["sites"]]}
+    return {
+        "id": site["id"],
+        "label": site["label"],
+        "role": site["role"],
+        "branch": site["branch"],
+        "port": site["port"],
+        "color": site["color"],
+        "commit": commit,
+        "pages": pages(site["role"]),
+        "container": boxed,
+        "banner": banner,
+        "sites": [
+            {
+                "id": s["id"],
+                "label": s["label"],
+                "role": s["role"],
+                "port": s["port"],
+                "color": s["color"],
+                "branch": s["branch"],
+            }
+            for s in doc["sites"]
+        ],
+    }
+
 
 
 
 
 def _git(repo, *args, timeout=60, binary=False):
-    p = subprocess.run(["git", "-C", repo] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                       timeout=timeout, env=dict(os.environ, GIT_TERMINAL_PROMPT="0", LC_ALL="C"))
+    p = subprocess.run(
+        ["git", "-C", repo] + list(args),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=timeout,
+        env=dict(os.environ, GIT_TERMINAL_PROMPT="0", LC_ALL="C"),
+    )
     out = p.stdout if binary else p.stdout.decode("utf-8", "replace")
     return p.returncode, out, p.stderr.decode("utf-8", "replace")
 
@@ -208,7 +303,12 @@ def refresh_branches(repo, branches, fetch=True):
 
     def checked_out():
         rc, wt, _ = _git(repo, "worktree", "list", "--porcelain")
-        return {l.split("refs/heads/", 1)[1] for l in wt.splitlines() if l.startswith("branch refs/heads/")} if rc == 0 else None
+        return (
+            {l.split("refs/heads/", 1)[1] for l in wt.splitlines() if l.startswith("branch refs/heads/")}
+            if rc == 0
+            else None
+        )
+
     busy = checked_out()
     if busy is None:
         return []
@@ -228,7 +328,9 @@ def refresh_branches(repo, branches, fetch=True):
             continue
         now = checked_out()
         if now is None or b in now:
-            _git(repo, "update-ref", "refs/heads/" + b, old, rem) if rc1 == 0 else _git(repo, "update-ref", "-d", "refs/heads/" + b, rem)
+            _git(repo, "update-ref", "refs/heads/" + b, old, rem) if rc1 == 0 else _git(
+                repo, "update-ref", "-d", "refs/heads/" + b, rem
+            )
             continue
         moved.append((b, loc[:7], rem[:7]))
     return moved
@@ -246,6 +348,7 @@ def branch_log(repo, branch, n=8):
         if len(parts) == 3:
             rows.append({"short": parts[0], "subject": parts[1][:160], "date": parts[2]})
     return rows
+
 
 
 
@@ -269,15 +372,60 @@ def health(site, timeout=1.5, opener=None):
         op = opener or urllib.request.urlopen
         with op(urllib.request.Request(url, headers={"Host": "127.0.0.1"}), timeout=timeout) as r:
             d = json.loads(r.read(65536).decode("utf-8"))
-        return {"up": bool(d.get("ok")), "version": str(d.get("version") or ""), "site": str(d.get("site") or ""),
-                "commit": str(d.get("commit") or "")}
+        return {
+            "up": bool(d.get("ok")),
+            "version": str(d.get("version") or ""),
+            "site": str(d.get("site") or ""),
+            "commit": str(d.get("commit") or ""),
+        }
     except Exception as error:
         return {"up": False, "error": type(error).__name__}
 
 
-def overview(repo=REPO, doc=None, health_fn=health):
+STATUS_STATES = ("ok", "degraded", "down")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_STATUS_OPENER = urllib.request.build_opener(_NoRedirect, urllib.request.ProxyHandler({}))
+
+
+def lane_status(site, timeout=1.5, opener=None):
     pass
+
+
+    url = site_url(site) + "/conuco/status.json"
+    try:
+        op = opener or _STATUS_OPENER.open
+        with op(urllib.request.Request(url, headers={"Host": "127.0.0.1"}), timeout=timeout) as r:
+            d = json.loads(r.read(16384).decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        return {"state": "not served yet" if error.code == 404 else "unknown", "error": "HTTP %d" % error.code}
+    except Exception as error:
+        return {"state": "unknown", "error": type(error).__name__}
+    if not isinstance(d, dict) or d.get("v") != 1 or d.get("state") not in STATUS_STATES:
+        return {"state": "unknown", "error": "not the v1 status shape"}
+    counts = d.get("counts") if isinstance(d.get("counts"), dict) else {}
+    w = d.get("waiting_on_owner")
+    le = d.get("last_error")
+    return {
+        "state": d["state"],
+        "counts": {
+            str(k)[:40]: v for k, v in list(counts.items())[:12] if isinstance(v, int) and not isinstance(v, bool)
+        },
+        "waiting_on_owner": w if isinstance(w, int) and not isinstance(w, bool) else None,
+        "last_error": le[:200] if isinstance(le, str) else None,
+    }
+
+
+def overview(repo=REPO, doc=None, health_fn=health, status_fn=None):
+    pass
+
     doc = doc or load()
+    status_fn = status_fn or lane_status
     rows = []
     for s in doc["sites"]:
         h = health_fn(s)
@@ -291,14 +439,24 @@ def overview(repo=REPO, doc=None, health_fn=health):
             state = "current"
         else:
             state = "behind"
-        rows.append(dict(s, health=h, head=head, state=state))
+        lane = status_fn(s) if h.get("up") else {"state": "down"}
+        rows.append(dict(s, health=h, head=head, state=state, lane=lane))
     return {"sites": rows, "promotions": [{"from": a, "to": b} for a, b in doc["promotions"]]}
 
 
 
 
-def promote_request(frm, to, runner_dir=RUNNER, doc=None, card="", now=None):
+
+def version_key(v):
     pass
+    m = re.match(r"^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$", str(v or ""))
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def promote_request(frm, to, runner_dir=RUNNER, doc=None, card="", now=None, health_fn=None):
+    pass
+
+
 
     doc = doc or load()
     if (frm, to) not in doc["promotions"]:
@@ -306,19 +464,36 @@ def promote_request(frm, to, runner_dir=RUNNER, doc=None, card="", now=None):
     if card and not re.match(r"^TKT-\d{1,6}$", card):
         raise SiteError("card must look like TKT-123")
     s = by_id(doc)
+    if health_fn:
+        va, vb = (version_key((health_fn(s[x]) or {}).get("version")) for x in (frm, to))
+        if va and vb and va < vb:
+            raise SiteError(
+                "%s runs %s, older than %s on %s: promoting would move %s back. Bring %s up to date first."
+                % (
+                    s[frm]["label"],
+                    ".".join(map(str, va)),
+                    ".".join(map(str, vb)),
+                    s[to]["label"],
+                    s[to]["label"],
+                    s[frm]["label"],
+                )
+            )
     req_dir = os.path.join(runner_dir, "requests")
     if not os.path.isdir(req_dir):
         raise SiteError("conuco-runner request folder not found on this machine")
     for folder in ("requests", "processing"):
         d = os.path.join(runner_dir, folder)
-        for name in (os.listdir(d) if os.path.isdir(d) else []):
+        for name in os.listdir(d) if os.path.isdir(d) else []:
             if name.startswith("promote-%s-" % to) and name.endswith(".json"):
                 raise SiteError("a promotion to %s is already waiting (%s)" % (to, name[:-5]))
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(now))
     rid = "promote-%s-%s" % (to, stamp)
-    req = {"id": rid, "action": "release_promote",
-           "args": {"from": s[frm]["branch"], "to": s[to]["branch"], "card": card},
-           "reason": "Admin site: promote %s to %s" % (s[frm]["label"], s[to]["label"])}
+    req = {
+        "id": rid,
+        "action": "release_promote",
+        "args": {"from": s[frm]["branch"], "to": s[to]["branch"], "card": card},
+        "reason": "Admin site: promote %s to %s" % (s[frm]["label"], s[to]["label"]),
+    }
     fd, tmp = tempfile.mkstemp(prefix=".%s." % rid, suffix=".tmp", dir=req_dir)
     with os.fdopen(fd, "w") as f:
         json.dump(req, f)
@@ -332,22 +507,32 @@ def runner_results(runner_dir=RUNNER, prefix="promote-", limit=10):
     pass
     out = []
     rdir = os.path.join(runner_dir, "results")
-    names = [n for n in (os.listdir(rdir) if os.path.isdir(rdir) else []) if n.startswith(prefix) and n.endswith(".json")]
+    names = [
+        n for n in (os.listdir(rdir) if os.path.isdir(rdir) else []) if n.startswith(prefix) and n.endswith(".json")
+    ]
     for name in sorted(names, reverse=True)[:limit]:
         try:
             with open(os.path.join(rdir, name), encoding="utf-8") as f:
                 r = json.load(f)
-            out.append({"id": r.get("id"), "status": r.get("status"), "finished": r.get("finished"),
-                        "note": str(r.get("note") or "")[:200], "out": str(r.get("stdout_tail") or "")[-300:],
-                        "err": str(r.get("stderr_tail") or "")[-300:]})
+            out.append(
+                {
+                    "id": r.get("id"),
+                    "status": r.get("status"),
+                    "finished": r.get("finished"),
+                    "note": str(r.get("note") or "")[:200],
+                    "out": str(r.get("stdout_tail") or "")[-300:],
+                    "err": str(r.get("stderr_tail") or "")[-300:],
+                }
+            )
         except (OSError, ValueError):
             continue
     for folder in ("requests", "processing"):
         d = os.path.join(runner_dir, folder)
-        for name in (os.listdir(d) if os.path.isdir(d) else []):
+        for name in os.listdir(d) if os.path.isdir(d) else []:
             if name.startswith(prefix) and name.endswith(".json"):
                 out.insert(0, {"id": name[:-5], "status": "waiting" if folder == "requests" else "running"})
     return out
+
 
 
 
@@ -357,7 +542,7 @@ def _safe_members(tf):
         name = m.name
         if not name.startswith("dashboard/") and name != "dashboard":
             raise SiteError("archive has a path outside dashboard/: %s" % name[:80])
-        rel = name[len("dashboard/"):] if name != "dashboard" else ""
+        rel = name[len("dashboard/") :] if name != "dashboard" else ""
         if rel.startswith("/") or ".." in rel.split("/"):
             raise SiteError("archive has an unsafe path: %s" % name[:80])
         if m.issym() or m.islnk() or not (m.isfile() or m.isdir()):
@@ -487,9 +672,13 @@ class Host:
     pass
 
     def selftest(self, root):
-        p = subprocess.run([sys.executable, "-I", os.path.join(root, "server.py"), "--self-test"],
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=SELFTEST_TIMEOUT,
-                           env={k: v for k, v in os.environ.items() if not k.startswith("CONUCO_DASHBOARD_LAN")})
+        p = subprocess.run(
+            [sys.executable, "-I", os.path.join(root, "server.py"), "--self-test"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=SELFTEST_TIMEOUT,
+            env={k: v for k, v in os.environ.items() if not k.startswith("CONUCO_DASHBOARD_LAN")},
+        )
         tail = p.stdout.decode("utf-8", "replace").strip().splitlines()[-1:] or [""]
         return p.returncode == 0, tail[0][:200]
 
@@ -497,8 +686,9 @@ class Host:
         if sys.platform != "darwin":
             return False, "not macOS; restart the site's container or service"
         label = "gui/%d/com.conuco.dashboard-%s" % (os.getuid(), sid)
-        p = subprocess.run(["launchctl", "kickstart", "-k", label], stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, timeout=60)
+        p = subprocess.run(
+            ["launchctl", "kickstart", "-k", label], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60
+        )
         return p.returncode == 0, p.stderr.decode("utf-8", "replace").strip()[:200]
 
 
@@ -508,11 +698,14 @@ class Host:
             return 127, "", "no docker CLI on this machine"
         env = dict(os.environ)
 
-        env["PATH"] = ":".join(["/opt/homebrew/bin", "/usr/local/bin", env.get("PATH") or "/usr/bin:/bin:/usr/sbin:/sbin"])
+        env["PATH"] = ":".join(
+            ["/opt/homebrew/bin", "/usr/local/bin", env.get("PATH") or "/usr/bin:/bin:/usr/sbin:/sbin"]
+        )
         env.update(env_extra or {})
         try:
-            p = subprocess.run([exe] + list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
-                               timeout=timeout)
+            p = subprocess.run(
+                [exe] + list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=timeout
+            )
         except subprocess.TimeoutExpired:
             return 124, "", "timeout after %ds" % timeout
         out = p.stdout.decode("utf-8", "replace")
@@ -520,13 +713,24 @@ class Host:
 
     def image_tree(self, tag):
         pass
-        rc, out, _ = self._docker("image", "inspect", "--format", '{{index .Config.Labels "conuco.tree"}}', tag,
-                                  timeout=60)
+        rc, out, _ = self._docker(
+            "image", "inspect", "--format", '{{index .Config.Labels "conuco.tree"}}', tag, timeout=60
+        )
         return out.strip() if rc == 0 else ""
 
     def build(self, root, tag, tree, commit):
-        rc, out, last = self._docker("build", "--label", "conuco.tree=" + tree, "--build-arg", "CONUCO_COMMIT=" + commit,
-                                     "-t", tag, "-f", os.path.join(root, "container", "Dockerfile"), root)
+        rc, out, last = self._docker(
+            "build",
+            "--label",
+            "conuco.tree=" + tree,
+            "--build-arg",
+            "CONUCO_COMMIT=" + commit,
+            "-t",
+            tag,
+            "-f",
+            os.path.join(root, "container", "Dockerfile"),
+            root,
+        )
         return rc == 0, last
 
     def tag(self, src, dst):
@@ -534,8 +738,20 @@ class Host:
         return rc == 0, last
 
     def up(self, sid, compose_file, env):
-        rc, _, last = self._docker("compose", "-f", compose_file, "-p", COMPOSE_PROJECT, "up", "-d", "--no-deps",
-                                   "--force-recreate", sid, env_extra=env, timeout=300)
+        rc, _, last = self._docker(
+            "compose",
+            "-f",
+            compose_file,
+            "-p",
+            COMPOSE_PROJECT,
+            "up",
+            "-d",
+            "--no-deps",
+            "--force-recreate",
+            sid,
+            env_extra=env,
+            timeout=300,
+        )
         return rc == 0, last
 
     def wait_healthy(self, site, commit, wait=HEALTH_WAIT):
@@ -578,8 +794,12 @@ def sync_site(site, repo=REPO, base=BASE, host=None, kick=True, selftest=True):
     entry = {"commit": head["short"], "branch": site["branch"], "subject": head["subject"]}
     try:
         extract_tree(repo, head["sha"], tmp)
-        if not (os.path.isfile(os.path.join(tmp, "sites.json")) and os.path.isfile(os.path.join(tmp, "conuco_sites.py"))):
-            raise SiteError("branch %s is older than the four-site release (no sites.json); not deployed" % site["branch"])
+        if not (
+            os.path.isfile(os.path.join(tmp, "sites.json")) and os.path.isfile(os.path.join(tmp, "conuco_sites.py"))
+        ):
+            raise SiteError(
+                "branch %s is older than the four-site release (no sites.json); not deployed" % site["branch"]
+            )
         n = check_sums(tmp)
         if selftest:
             ok, tail = host.selftest(tmp)
@@ -598,12 +818,17 @@ def sync_site(site, repo=REPO, base=BASE, host=None, kick=True, selftest=True):
         os.replace(link_tmp, os.path.join(sdir, "current"))
     except Exception as error:
         shutil.rmtree(tmp, ignore_errors=True)
-        detail = str(error)[:300] if isinstance(error, SiteError) else "%s: %s" % (type(error).__name__, str(error)[:200])
+        detail = (
+            str(error)[:300] if isinstance(error, SiteError) else "%s: %s" % (type(error).__name__, str(error)[:200])
+        )
         _log_deploy(base, sid, dict(entry, result="fail", detail=detail))
         return {"site": sid, "result": "fail", "commit": head["short"], "detail": detail}
-    kicked, kdetail = (host.kick(sid) if kick else (False, "not restarted (--no-kick)"))
-    builds = sorted((d for d in os.listdir(sdir) if re.match(r"^[0-9a-f]{7}$", d)),
-                    key=lambda d: os.path.getmtime(os.path.join(sdir, d)), reverse=True)
+    kicked, kdetail = host.kick(sid) if kick else (False, "not restarted (--no-kick)")
+    builds = sorted(
+        (d for d in os.listdir(sdir) if re.match(r"^[0-9a-f]{7}$", d)),
+        key=lambda d: os.path.getmtime(os.path.join(sdir, d)),
+        reverse=True,
+    )
     for old in builds[KEEP_BUILDS:]:
         if old != head["short"]:
             shutil.rmtree(os.path.join(sdir, old), ignore_errors=True)
@@ -634,23 +859,34 @@ def customer_settings(customer_file=None):
             raise SiteError("%s is not readable JSON: %s" % (customer_file, error))
         if not isinstance(doc, dict):
             raise SiteError("%s must be a JSON object" % customer_file)
-    found = {"CONUCO_OVERLAY_DIR": os.environ.get("CONUCO_OVERLAY_DIR") or doc.get("overlay_dir"),
-             "CONUCO_LAYOUT": os.environ.get("CONUCO_LAYOUT") or doc.get("layout"),
-             "CONUCO_LOCAL_MODELS": os.environ.get("CONUCO_LOCAL_MODELS") or doc.get("local_models")}
+    found = {
+        "CONUCO_OVERLAY_DIR": os.environ.get("CONUCO_OVERLAY_DIR") or doc.get("overlay_dir"),
+        "CONUCO_LAYOUT": os.environ.get("CONUCO_LAYOUT") or doc.get("layout"),
+        "CONUCO_LOCAL_MODELS": os.environ.get("CONUCO_LOCAL_MODELS") or doc.get("local_models"),
+    }
     found = {k: str(v) for k, v in found.items() if v not in (None, "")}
     if not found.get("CONUCO_OVERLAY_DIR") and not os.path.isfile(customer_file):
         return None
-    if set(found) != {"CONUCO_OVERLAY_DIR", "CONUCO_LAYOUT", "CONUCO_LOCAL_MODELS"} or \
-            found["CONUCO_LOCAL_MODELS"] not in ("0", "1") or not re.fullmatch(r"[a-z0-9-]{1,40}", found["CONUCO_LAYOUT"]):
-        raise SiteError("a customer copy names its overlay folder, layout and local models (0 or 1) together, in %s "
-                        "or the CONUCO_OVERLAY_DIR, CONUCO_LAYOUT and CONUCO_LOCAL_MODELS settings" % customer_file)
+    if (
+        set(found) != {"CONUCO_OVERLAY_DIR", "CONUCO_LAYOUT", "CONUCO_LOCAL_MODELS"}
+        or found["CONUCO_LOCAL_MODELS"] not in ("0", "1")
+        or not re.fullmatch(r"[a-z0-9-]{1,40}", found["CONUCO_LAYOUT"])
+    ):
+        raise SiteError(
+            "a customer copy names its overlay folder, layout and local models (0 or 1) together, in %s "
+            "or the CONUCO_OVERLAY_DIR, CONUCO_LAYOUT and CONUCO_LOCAL_MODELS settings" % customer_file
+        )
     return found
 
 
 def compose_env(site, head, repo, test_state=TEST_STATE, customer_file=None):
     pass
-    env = {"CONUCO_RELEASE_REPO": repo, "CONUCO_SITE_COMMIT": head["short"],
-           "CONUCO_TEST_STATE": test_state, "CONUCO_ALL_CONTAINERS": "0"}
+    env = {
+        "CONUCO_RELEASE_REPO": repo,
+        "CONUCO_SITE_COMMIT": head["short"],
+        "CONUCO_TEST_STATE": test_state,
+        "CONUCO_ALL_CONTAINERS": "0",
+    }
     for var, path in (("CONUCO_BRAIN_SHARE", "/mnt/BrainDrive"), ("CONUCO_DB_SHARE", "/mnt/DataDrive")):
         if os.path.isdir(path):
             env[var] = path
@@ -692,7 +928,10 @@ def sync_container(site, head, repo=REPO, base=BASE, host=None, test_state=TEST_
         tree = tree_of(repo, head["sha"])
         tag = "%s:tree-%s" % (IMAGE, tree[:12])
         extract_tree(repo, head["sha"], tmp)
-        if not (os.path.isfile(os.path.join(tmp, "sites.json")) and os.path.isfile(os.path.join(tmp, "container", "compose.yaml"))):
+        if not (
+            os.path.isfile(os.path.join(tmp, "sites.json"))
+            and os.path.isfile(os.path.join(tmp, "container", "compose.yaml"))
+        ):
             raise SiteError("branch %s has no container files; not deployed" % site["branch"])
         n = check_sums(tmp)
         compose = os.path.join(sdir, "compose.yaml")
@@ -717,21 +956,31 @@ def sync_container(site, head, repo=REPO, base=BASE, host=None, test_state=TEST_
             raise SiteError(last)
     except Exception as error:
         shutil.rmtree(tmp, ignore_errors=True)
-        detail = str(error)[:300] if isinstance(error, SiteError) else "%s: %s" % (type(error).__name__, str(error)[:200])
+        detail = (
+            str(error)[:300] if isinstance(error, SiteError) else "%s: %s" % (type(error).__name__, str(error)[:200])
+        )
         prev = st.get("image")
         if prev and st.get("commit") and prev != tag:
 
             back = {"short": st["commit"][:7], "sha": st["commit"], "subject": ""}
             okt, _ = host.tag(prev, "%s:%s" % (IMAGE, sid))
             try:
-                oku = okt and host.up(sid, os.path.join(sdir, "compose.yaml"), compose_env(site, back, repo, test_state))[0]
+                oku = (
+                    okt
+                    and host.up(sid, os.path.join(sdir, "compose.yaml"), compose_env(site, back, repo, test_state))[0]
+                )
             except SiteError:
                 oku = False
             detail += "; previous image %s %s" % (prev.split(":")[-1], "restored" if oku else "could not be restored")
         _log_deploy(base, sid, dict(entry, result="fail", detail=detail))
         return {"site": sid, "result": "fail", "commit": head["short"], "detail": detail}
     shutil.rmtree(tmp, ignore_errors=True)
-    new_st = {"commit": head["sha"], "tree": tree, "image": tag, "previous": st.get("image") if st.get("image") != tag else st.get("previous")}
+    new_st = {
+        "commit": head["sha"],
+        "tree": tree,
+        "image": tag,
+        "previous": st.get("image") if st.get("image") != tag else st.get("previous"),
+    }
     _write_container_state(base, sid, new_st)
     return_detail = "%d files verified; %s; container healthy" % (n, built)
     _log_deploy(base, sid, dict(entry, result="deployed", detail=return_detail))
@@ -762,8 +1011,16 @@ def sync(repo=REPO, base=BASE, only=None, host=None, kick=True, selftest=True, d
             return [{"site": only or "all", "result": "skip", "detail": "another sync is running"}]
         out = []
         if fetch:
-            refresh_branches(repo, sorted({s["branch"] for s in doc["sites"]
-                                           if s.get("branch") and s.get("branch") != "prod" and (not only or s["id"] == only)}))
+            refresh_branches(
+                repo,
+                sorted(
+                    {
+                        s["branch"]
+                        for s in doc["sites"]
+                        if s.get("branch") and s.get("branch") != "prod" and (not only or s["id"] == only)
+                    }
+                ),
+            )
         for s in doc["sites"]:
             if only and s["id"] != only:
                 continue
@@ -777,12 +1034,24 @@ def sync(repo=REPO, base=BASE, only=None, host=None, kick=True, selftest=True, d
 
 def deployments(base=BASE, runner_dir=RUNNER, repo=REPO, doc=None):
     doc = doc or load()
-    return {"sites": [{"id": s["id"], "label": s["label"], "branch": s["branch"],
-                       "runtime": s.get("host_runtime", "native"),
-                       "installed": installed(base, s["id"], s.get("host_runtime", "native"))[:7] if s["role"] != "prod" else "",
-                       "log": deploy_log(base, s["id"]), "branch_log": branch_log(repo, s["branch"], 5)}
-                      for s in doc["sites"]],
-            "promotions": runner_results(runner_dir)}
+    return {
+        "sites": [
+            {
+                "id": s["id"],
+                "label": s["label"],
+                "branch": s["branch"],
+                "runtime": s.get("host_runtime", "native"),
+                "installed": installed(base, s["id"], s.get("host_runtime", "native"))[:7]
+                if s["role"] != "prod"
+                else "",
+                "log": deploy_log(base, s["id"]),
+                "branch_log": branch_log(repo, s["branch"], 5),
+            }
+            for s in doc["sites"]
+        ],
+        "promotions": runner_results(runner_dir),
+    }
+
 
 
 
@@ -796,10 +1065,14 @@ def self_test():
 
     doc = load()
     check("t01 sites.json loads with four sites", sorted(s["id"] for s in doc["sites"]) == sorted(SITE_IDS))
-    check("t02 ports are distinct and prod keeps 8770", by_id(doc)["prod"]["port"] == 8770 and
-          len({s["port"] for s in doc["sites"]}) == 4)
-    check("t03 promotions are dev to preprod and preprod to prod only",
-          doc["promotions"] == [("dev", "preprod"), ("preprod", "prod")])
+    check(
+        "t02 ports are distinct and prod keeps 8770",
+        by_id(doc)["prod"]["port"] == 8770 and len({s["port"] for s in doc["sites"]}) == 4,
+    )
+    check(
+        "t03 promotions are dev to preprod and preprod to prod only",
+        doc["promotions"] == [("dev", "preprod"), ("preprod", "prod")],
+    )
     tmp = tempfile.mkdtemp(prefix="conuco-sites-")
     try:
         bad = os.path.join(tmp, "bad.json")
@@ -819,35 +1092,62 @@ def self_test():
             check("t05 two sites on one port are refused", False)
         except SiteError:
             check("t05 two sites on one port are refused", True)
-        check("t06 CONUCO_SITE picks the site; default is prod",
-              current({"CONUCO_SITE": "dev"}, doc)["port"] == 8776 and current({}, doc)["id"] == "prod")
+        check(
+            "t06 CONUCO_SITE picks the site; default is prod",
+            current({"CONUCO_SITE": "dev"}, doc)["port"] == 8776 and current({}, doc)["id"] == "prod",
+        )
         try:
             current({"CONUCO_SITE": "staging"}, doc)
             check("t07 an unknown site name is refused", False)
         except SiteError:
             check("t07 an unknown site name is refused", True)
         p, a = by_id(doc)["prod"], by_id(doc)["admin"]
-        check("t08 prod refuses control-plane writes; admin takes them",
-              not write_allowed(p, "/api/admin/promote") and not write_allowed(p, "/api/intake/save")
-              and write_allowed(a, "/api/admin/promote") and write_allowed(p, "/api/approve"))
-        check("t09 prod pages are operations only; admin has sites and setup; test has both",
-              "setup" not in pages("prod") and "sites" not in pages("prod") and "sites" in pages("admin")
-              and "setup" in pages("test") and "console" in pages("test"))
-        check("t10 the banner is empty on prod and named elsewhere",
-              public_view(p, doc)["banner"] == "" and "Dev" in public_view(by_id(doc)["dev"], doc)["banner"])
+        check(
+            "t08 prod refuses control-plane writes; admin takes them",
+            not write_allowed(p, "/api/admin/promote")
+            and not write_allowed(p, "/api/intake/save")
+            and write_allowed(a, "/api/admin/promote")
+            and write_allowed(p, "/api/approve"),
+        )
+        check(
+            "t09 prod pages are operations only; admin has sites and setup; test has both",
+            "setup" not in pages("prod")
+            and "sites" not in pages("prod")
+            and "sites" in pages("admin")
+            and "setup" in pages("test")
+            and "console" in pages("test"),
+        )
+        check(
+            "t10 the banner is empty on prod and named elsewhere",
+            public_view(p, doc)["banner"] == "" and "Dev" in public_view(by_id(doc)["dev"], doc)["banner"],
+        )
 
         repo = os.path.join(tmp, "repo")
         os.makedirs(os.path.join(repo, "dashboard", "static"))
-        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@localhost", GIT_COMMITTER_NAME="t",
-                   GIT_COMMITTER_EMAIL="t@localhost")
+        env = dict(
+            os.environ,
+            GIT_AUTHOR_NAME="t",
+            GIT_AUTHOR_EMAIL="t@localhost",
+            GIT_COMMITTER_NAME="t",
+            GIT_COMMITTER_EMAIL="t@localhost",
+        )
 
         def g(*args):
-            subprocess.run(["git", "-C", repo] + list(args), check=True, env=env,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(
+                ["git", "-C", repo] + list(args),
+                check=True,
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
 
         def write_tree(extra=""):
-            files = {"server.py": "print('ok')\n" + extra, "sites.json": json.dumps({"x": 1}),
-                     "conuco_sites.py": "# x\n", "static/app.js": "1;\n"}
+            files = {
+                "server.py": "print('ok')\n" + extra,
+                "sites.json": json.dumps({"x": 1}),
+                "conuco_sites.py": "# x\n",
+                "static/app.js": "1;\n",
+            }
             for rel, text in files.items():
                 with open(os.path.join(repo, "dashboard", rel), "w") as f:
                     f.write(text)
@@ -879,26 +1179,38 @@ def self_test():
         fh = FakeHost()
         r1 = sync_site(dev, repo, base, fh)
         head = branch_head(repo, "dev")
-        check("t11 sync builds the site from its branch head and restarts it",
-              r1["result"] == "deployed" and installed(base, "dev") == head["sha"] and fh.kicked == ["dev"]
-              and os.path.isfile(os.path.join(base, "sites", "dev", "current", "server.py")))
+        check(
+            "t11 sync builds the site from its branch head and restarts it",
+            r1["result"] == "deployed"
+            and installed(base, "dev") == head["sha"]
+            and fh.kicked == ["dev"]
+            and os.path.isfile(os.path.join(base, "sites", "dev", "current", "server.py")),
+        )
         r2 = sync_site(dev, repo, base, fh)
-        check("t12 a second sync with the same head changes nothing", r2["result"] == "current" and fh.kicked == ["dev"])
+        check(
+            "t12 a second sync with the same head changes nothing", r2["result"] == "current" and fh.kicked == ["dev"]
+        )
         with open(os.path.join(repo, "dashboard", "static", "app.js"), "w") as f:
             f.write("2;\n")
         g("commit", "-q", "-am", "unlisted change")
         r3 = sync_site(dev, repo, base, fh)
-        check("t13 a tree whose SHA256SUMS does not match is refused and the old build keeps running",
-              r3["result"] == "fail" and "checksum" in r3["detail"] and installed(base, "dev") == head["sha"])
+        check(
+            "t13 a tree whose SHA256SUMS does not match is refused and the old build keeps running",
+            r3["result"] == "fail" and "checksum" in r3["detail"] and installed(base, "dev") == head["sha"],
+        )
         write_tree("# two\n")
         g("add", "-A")
         g("commit", "-q", "-m", "two")
         r4 = sync_site(dev, repo, base, FakeHost(ok=False))
-        check("t14 a build whose self-test fails is not swapped in", r4["result"] == "fail" and
-              "self-test" in r4["detail"] and installed(base, "dev") == head["sha"])
+        check(
+            "t14 a build whose self-test fails is not swapped in",
+            r4["result"] == "fail" and "self-test" in r4["detail"] and installed(base, "dev") == head["sha"],
+        )
         r5 = sync_site(dev, repo, base, fh)
-        check("t15 the next good head is deployed", r5["result"] == "deployed" and
-              installed(base, "dev") == branch_head(repo, "dev")["sha"])
+        check(
+            "t15 the next good head is deployed",
+            r5["result"] == "deployed" and installed(base, "dev") == branch_head(repo, "dev")["sha"],
+        )
         os.remove(os.path.join(repo, "dashboard", "sites.json"))
         write_tree()
         os.remove(os.path.join(repo, "dashboard", "sites.json"))
@@ -909,11 +1221,15 @@ def self_test():
         g("add", "-A")
         g("commit", "-q", "-m", "old")
         r6 = sync_site(dev, repo, base, fh)
-        check("t16 a branch older than the four-site release is never deployed",
-              r6["result"] == "fail" and "older" in r6["detail"])
+        check(
+            "t16 a branch older than the four-site release is never deployed",
+            r6["result"] == "fail" and "older" in r6["detail"],
+        )
         check("t17 prod is never built by sync", sync_site(by_id(doc)["prod"], repo, base, fh)["result"] == "skip")
-        check("t18 the deploy log keeps each result, newest first",
-              [e["result"] for e in deploy_log(base, "dev")][:3] == ["fail", "deployed", "fail"])
+        check(
+            "t18 the deploy log keeps each result, newest first",
+            [e["result"] for e in deploy_log(base, "dev")][:3] == ["fail", "deployed", "fail"],
+        )
 
         bio = io.BytesIO()
         with tarfile.open(fileobj=bio, mode="w") as tf:
@@ -934,8 +1250,10 @@ def self_test():
         r = promote_request("dev", "preprod", rd, doc, card="TKT-1600")
         with open(os.path.join(rd, "requests", r["id"] + ".json")) as f:
             req = json.load(f)
-        check("t20 promotion files one release_promote request for the runner",
-              req["action"] == "release_promote" and req["args"] == {"from": "dev", "to": "preprod", "card": "TKT-1600"})
+        check(
+            "t20 promotion files one release_promote request for the runner",
+            req["action"] == "release_promote" and req["args"] == {"from": "dev", "to": "preprod", "card": "TKT-1600"},
+        )
         try:
             promote_request("dev", "preprod", rd, doc)
             check("t21 a second promotion to the same site waits for the first", False)
@@ -947,6 +1265,22 @@ def self_test():
         except SiteError:
             check("t22 dev cannot jump to prod", True)
         check("t23 waiting promotions show in the results list", runner_results(rd)[0]["status"] == "waiting")
+        _vers = {"preprod": "1.46.4", "prod": "1.47.4", "dev": "1.60.0"}
+        try:
+            promote_request("preprod", "prod", rd, doc, health_fn=lambda st: {"version": _vers[st["id"]]})
+            check("t23b a promotion that would lower the target's version is refused", False)
+        except SiteError as e:
+            check("t23b a promotion that would lower the target's version is refused", "older than 1.47.4" in str(e))
+        _vers["preprod"] = "1.60.0"
+        check(
+            "t23c the same promotion is filed once the source is newer, and an unknown version does not block",
+            promote_request("preprod", "prod", rd, doc, health_fn=lambda st: {"version": _vers[st["id"]]})[
+                "id"
+            ].startswith("promote-prod-")
+            and version_key("dev") is None
+            and version_key("1.9.10") > version_key("1.9.9"),
+        )
+
 
         class FakeDocker(Host):
             def __init__(self):
@@ -1011,14 +1345,22 @@ def self_test():
         fd = FakeDocker()
         c1 = sync_container(cdev, branch_head(repo, "dev"), repo, base, fd, tstate)
         tree = tree_of(repo, branch_head(repo, "dev")["sha"])
-        check("t25 a container site builds one image named after its dashboard tree and starts it",
-              c1["result"] == "deployed" and fd.builds == ["%s:tree-%s" % (IMAGE, tree[:12])]
-              and fd.ups[-1][0] == "dev" and installed(base, "dev", "container") == branch_head(repo, "dev")["sha"]
-              and os.path.isdir(os.path.join(tstate, "dev", "state")))
+        check(
+            "t25 a container site builds one image named after its dashboard tree and starts it",
+            c1["result"] == "deployed"
+            and fd.builds == ["%s:tree-%s" % (IMAGE, tree[:12])]
+            and fd.ups[-1][0] == "dev"
+            and installed(base, "dev", "container") == branch_head(repo, "dev")["sha"]
+            and os.path.isdir(os.path.join(tstate, "dev", "state")),
+        )
         c2 = sync_container(cpre, branch_head(repo, "preprod"), repo, base, fd, tstate)
-        check("t26 pre-prod with the same dashboard tree reuses the image dev built (no second build)",
-              c2["result"] == "deployed" and len(fd.builds) == 1 and "reused" in c2["detail"]
-              and fd.ups[-1] == ("preprod", branch_head(repo, "preprod")["short"], "%s:tree-%s" % (IMAGE, tree[:12])))
+        check(
+            "t26 pre-prod with the same dashboard tree reuses the image dev built (no second build)",
+            c2["result"] == "deployed"
+            and len(fd.builds) == 1
+            and "reused" in c2["detail"]
+            and fd.ups[-1] == ("preprod", branch_head(repo, "preprod")["short"], "%s:tree-%s" % (IMAGE, tree[:12])),
+        )
         old_image = container_state(base, "dev")["image"]
         write_tree("# three\n")
         add_container_files()
@@ -1026,9 +1368,13 @@ def self_test():
         g("commit", "-q", "-m", "three")
         fd.healthy_ok = False
         c3 = sync_container(cdev, branch_head(repo, "dev"), repo, base, fd, tstate)
-        check("t27 an unhealthy new container is replaced by the previous good image",
-              c3["result"] == "fail" and "restored" in c3["detail"] and fd.tags["%s:dev" % IMAGE] == old_image
-              and container_state(base, "dev")["image"] == old_image)
+        check(
+            "t27 an unhealthy new container is replaced by the previous good image",
+            c3["result"] == "fail"
+            and "restored" in c3["detail"]
+            and fd.tags["%s:dev" % IMAGE] == old_image
+            and container_state(base, "dev")["image"] == old_image,
+        )
         global CUSTOMER_FILE
         saved_cf, CUSTOMER_FILE = CUSTOMER_FILE, os.path.join(tmp, "no-customer.json")
         saved_t33 = {k: os.environ.pop(k, None) for k in ("CONUCO_OVERLAY_DIR", "CONUCO_LAYOUT", "CONUCO_LOCAL_MODELS")}
@@ -1042,26 +1388,40 @@ def self_test():
             for k, v in saved_t33.items():
                 if v is not None:
                     os.environ[k] = v
-        check("t33 a partial customer setting fails the sync before any build or start, and is logged",
-              c33["result"] == "fail" and "customer copy" in c33["detail"] and len(fd.builds) == builds_before
-              and len(fd.ups) == ups_before and deploy_log(base, "dev", 1)[0]["result"] == "fail")
+        check(
+            "t33 a partial customer setting fails the sync before any build or start, and is logged",
+            c33["result"] == "fail"
+            and "customer copy" in c33["detail"]
+            and len(fd.builds) == builds_before
+            and len(fd.ups) == ups_before
+            and deploy_log(base, "dev", 1)[0]["result"] == "fail",
+        )
         fd.healthy_ok = True
         c4 = sync_container(cdev, branch_head(repo, "dev"), repo, base, fd, tstate)
         st4 = container_state(base, "dev")
-        check("t28 the next healthy deploy records the old image as the fallback",
-              c4["result"] == "deployed" and st4["previous"] == old_image and st4["image"] != old_image)
+        check(
+            "t28 the next healthy deploy records the old image as the fallback",
+            c4["result"] == "deployed" and st4["previous"] == old_image and st4["image"] != old_image,
+        )
         prune_images(base, fd, {"sites": [cdev, cpre, by_id(doc)["admin"], by_id(doc)["prod"]], "promotions": []})
-        check("t29 pruning keeps every image a container site uses now or falls back to",
-              set(fd.pruned) == {st4["image"], st4["previous"]} | {container_state(base, "preprod")["image"]})
+        check(
+            "t29 pruning keeps every image a container site uses now or falls back to",
+            set(fd.pruned) == {st4["image"], st4["previous"]} | {container_state(base, "preprod")["image"]},
+        )
         env = {"CONUCO_CONTAINER": "1"}
-        check("t30 inside a container a native site is reached through host.docker.test, a container site by name",
-              site_url(by_id(doc)["prod"], env) == "http://host.docker.test:8770" and
-              site_url(cdev, env) == "http://dev:8776" and site_url(by_id(doc)["prod"], {}) == "http://127.0.0.1:8770"
-              and site_url(by_id(doc)["prod"], dict(env, CONUCO_ALL_CONTAINERS="1")) == "http://prod:8770")
-        check("t31 sites.json runs dev and pre-prod as containers and admin and prod natively",
-              {s["id"]: s["host_runtime"] for s in doc["sites"]} == {"admin": "native", "dev": "container",
-                                                                     "preprod": "container", "prod": "native"}
-              and "container" in public_view(cdev, doc, env=env)["banner"])
+        check(
+            "t30 inside a container a native site is reached through host.docker.test, a container site by name",
+            site_url(by_id(doc)["prod"], env) == "http://host.docker.test:8770"
+            and site_url(cdev, env) == "http://dev:8776"
+            and site_url(by_id(doc)["prod"], {}) == "http://127.0.0.1:8770"
+            and site_url(by_id(doc)["prod"], dict(env, CONUCO_ALL_CONTAINERS="1")) == "http://prod:8770",
+        )
+        check(
+            "t31 sites.json runs dev and pre-prod as containers and admin and prod natively",
+            {s["id"]: s["host_runtime"] for s in doc["sites"]}
+            == {"admin": "native", "dev": "container", "preprod": "container", "prod": "native"}
+            and "container" in public_view(cdev, doc, env=env)["banner"],
+        )
         ts = tempfile.mkdtemp(prefix="cs-t32-")
         keys = ("CONUCO_OVERLAY_DIR", "CONUCO_LAYOUT", "CONUCO_LOCAL_MODELS")
         saved_env = {k: os.environ.pop(k, None) for k in keys}
@@ -1090,50 +1450,137 @@ def self_test():
                 os.environ.pop(k, None)
                 if saved_env[k] is not None:
                     os.environ[k] = saved_env[k]
-        check("t32 the home server gets an empty overlay; a customer file passes all three settings; a partial one is refused",
-              ce["CONUCO_OVERLAY_DIR"] == os.path.join(ts, "dev", "overlay") and os.path.isdir(ce["CONUCO_OVERLAY_DIR"])
-              and ce2["CONUCO_OVERLAY_DIR"] == "/customer/overlay" and ce2["CONUCO_LAYOUT"] == "academy"
-              and ce2["CONUCO_LOCAL_MODELS"] == "0" and half and half_env)
-        ov = overview(repo, doc, health_fn=lambda s: {"up": s["id"] == "dev", "commit": head["short"]})
+        check(
+            "t32 the home server gets an empty overlay; a customer file passes all three settings; a partial one is refused",
+            ce["CONUCO_OVERLAY_DIR"] == os.path.join(ts, "dev", "overlay")
+            and os.path.isdir(ce["CONUCO_OVERLAY_DIR"])
+            and ce2["CONUCO_OVERLAY_DIR"] == "/customer/overlay"
+            and ce2["CONUCO_LAYOUT"] == "academy"
+            and ce2["CONUCO_LOCAL_MODELS"] == "0"
+            and half
+            and half_env,
+        )
+        asked = []
+        ov = overview(
+            repo,
+            doc,
+            health_fn=lambda s: {"up": s["id"] == "dev", "commit": head["short"]},
+            status_fn=lambda s: asked.append(s["id"]) or {"state": "degraded"},
+        )
         st = {x["id"]: x["state"] for x in ov["sites"]}
-        check("t24 overview marks down sites and compares the running commit with the branch head",
-              st["admin"] == "down" and st["dev"] in ("behind", "current"))
+        check(
+            "t24 overview marks down sites and compares the running commit with the branch head",
+            st["admin"] == "down" and st["dev"] in ("behind", "current"),
+        )
+        lanes = {x["id"]: x["lane"]["state"] for x in ov["sites"]}
+        check(
+            "t24b overview asks only up sites for their status contract",
+            asked == ["dev"] and lanes["dev"] == "degraded" and lanes["admin"] == "down",
+        )
+
+        class _R:
+            def __init__(self, body):
+                self.body = body
+
+            def read(self, n):
+                return self.body[:n]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def _op(body):
+            return lambda req, timeout: _R(body)
+
+        def _404(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, None)
+
+        dev = by_id(doc)["dev"]
+        good = json.dumps(
+            {
+                "v": 1,
+                "at": "2026-12-16T00:00:00Z",
+                "state": "ok",
+                "counts": {"feeds_ok": 3, "x": True},
+                "waiting_on_owner": 2,
+                "last_error": None,
+            }
+        ).encode()
+        ls_ok = lane_status(dev, opener=_op(good))
+        check(
+            "t24c lane_status reads the v1 shape and drops bad counts",
+            ls_ok["state"] == "ok" and ls_ok["counts"] == {"feeds_ok": 3} and ls_ok["waiting_on_owner"] == 2,
+        )
+        check(
+            "t24d lane_status: an older lane (404) is not served yet",
+            lane_status(dev, opener=_404)["state"] == "not served yet",
+        )
+        hs = [type(h).__name__ for h in _STATUS_OPENER.handlers]
+        check(
+            "t24f lane_status uses no proxy and follows no redirect",
+            "_NoRedirect" in hs and "ProxyHandler" not in hs and "HTTPRedirectHandler" not in hs,
+        )
+        check(
+            "t24e lane_status: a wrong shape is unknown", lane_status(dev, opener=_op(b'{"v":2}'))["state"] == "unknown"
+        )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
     t2 = tempfile.mkdtemp(prefix="conuco-sites-ff-")
     try:
-        g = lambda d, *a: subprocess.run(["git", "-C", d] + list(a), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                         env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
-                                                  GIT_COMMITTER_EMAIL="t@t"))
+        g = lambda d, *a: subprocess.run(
+            ["git", "-C", d] + list(a),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=dict(
+                os.environ,
+                GIT_AUTHOR_NAME="t",
+                GIT_AUTHOR_EMAIL="t@t",
+                GIT_COMMITTER_NAME="t",
+                GIT_COMMITTER_EMAIL="t@t",
+            ),
+        )
         org, loc = os.path.join(t2, "origin.git"), os.path.join(t2, "local")
         g(t2, "init", "-q", "--bare", org)
         g(t2, "clone", "-q", org, loc)
         g(loc, "checkout", "-q", "-b", "prod")
         open(os.path.join(loc, "f"), "w").write("1")
-        g(loc, "add", "f"); g(loc, "commit", "-q", "-m", "one")
-        g(loc, "branch", "dev"); g(loc, "branch", "side")
+        g(loc, "add", "f")
+        g(loc, "commit", "-q", "-m", "one")
+        g(loc, "branch", "dev")
+        g(loc, "branch", "side")
         g(loc, "push", "-q", "origin", "prod", "dev", "side")
         old = g(loc, "rev-parse", "dev").stdout.decode().strip()
         other = os.path.join(t2, "other")
         g(t2, "clone", "-q", org, other)
         g(other, "checkout", "-q", "dev")
         open(os.path.join(other, "f"), "w").write("2")
-        g(other, "commit", "-q", "-am", "two"); g(other, "push", "-q", "origin", "dev")
-        g(other, "checkout", "-q", "side"); open(os.path.join(other, "f"), "w").write("3")
-        g(other, "commit", "-q", "-am", "three"); g(other, "push", "-q", "origin", "side")
+        g(other, "commit", "-q", "-am", "two")
+        g(other, "push", "-q", "origin", "dev")
+        g(other, "checkout", "-q", "side")
+        open(os.path.join(other, "f"), "w").write("3")
+        g(other, "commit", "-q", "-am", "three")
+        g(other, "push", "-q", "origin", "side")
         g(loc, "checkout", "-q", "side")
         moved = refresh_branches(loc, ["dev", "side"])
         new = g(loc, "rev-parse", "dev").stdout.decode().strip()
-        check("t40 a merged site branch on origin moves the local branch by fast-forward; a checked-out one never moves",
-              [m[0] for m in moved] == ["dev"] and new != old and refresh_branches(loc, ["dev"], fetch=False) == [])
-        g(other, "checkout", "-q", "dev"); open(os.path.join(other, "f"), "w").write("4")
-        g(other, "commit", "-q", "-am", "four"); g(other, "push", "-q", "origin", "dev")
+        check(
+            "t40 a merged site branch on origin moves the local branch by fast-forward; a checked-out one never moves",
+            [m[0] for m in moved] == ["dev"] and new != old and refresh_branches(loc, ["dev"], fetch=False) == [],
+        )
+        g(other, "checkout", "-q", "dev")
+        open(os.path.join(other, "f"), "w").write("4")
+        g(other, "commit", "-q", "-am", "four")
+        g(other, "push", "-q", "origin", "dev")
         g(loc, "fetch", "-q", "origin")
         g(loc, "remote", "set-url", "origin", os.path.join(t2, "gone.git"))
         before = g(loc, "rev-parse", "dev").stdout.decode().strip()
-        check("t41 a failed fetch moves nothing, even when a cached origin ref is ahead",
-              refresh_branches(loc, ["dev"]) == [] and g(loc, "rev-parse", "dev").stdout.decode().strip() == before)
+        check(
+            "t41 a failed fetch moves nothing, even when a cached origin ref is ahead",
+            refresh_branches(loc, ["dev"]) == [] and g(loc, "rev-parse", "dev").stdout.decode().strip() == before,
+        )
     finally:
         shutil.rmtree(t2, ignore_errors=True)
     passed = sum(1 for _, ok in results if ok)

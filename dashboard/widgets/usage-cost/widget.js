@@ -7,13 +7,14 @@
 
 
 
+
 (function () {
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
-  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };
+  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };   // opens the shared details panel
   var arr = function (x) { return Array.isArray(x) ? x : []; };
   var C = function () { return ConucoWidgets.core; };
   var UNIT = "Model uses: cards updated that week that name the model in Model used (not tokens). A card naming two models counts once for each.";
-  var FEED_STALE_S = 1800, HB_STALE_S = 3600;
+  var FEED_STALE_S = 1800, HB_STALE_S = 3600;   // the roll-up is written every 10 minutes, the queue heartbeat every 45
   var LOCALS = [["alpha", "Alpha"], ["beta", "Beta"], ["gamma", "Gamma"]];
   var pct = function (v) { return v == null ? "n/a" : Math.round(100 * v) + "%"; };
 
@@ -26,7 +27,7 @@
   function gridSpec(weekly, share) {
     var g = C().weekGrid(weekly, 6), last = g.weeks.length - 1;
     var f = function (v, i) { return v ? (share ? Math.round(100 * v / (g.totals[i] || 1)) + "%" : String(v)) : "-"; };
-    return { kind: "Usage", title: "Model uses by week", facts: [["Unit", UNIT], ["Local", "Alpha, Beta, Gamma and script run on the shop"]],
+    return { kind: "Usage", title: "Model uses by week", facts: [["Unit", UNIT], ["Local", "Alpha, Beta, Gamma and script run on your machines"]],
       table: { head: ["Model", "Where"].concat(g.weeks), rows: g.models.map(function (m) { return [m, C().where(m)].concat(g.weeks.map(function (w, i) { return f(g.cell(m, i), i); })); })
         .concat([["Total", "all"].concat(g.totals.map(function (v) { return String(v); }))]) }, sub: last >= 0 ? "Latest week " + g.weeks[last] : "" };
   }
@@ -58,6 +59,38 @@
       '<div class="w-muted uc-age' + (a.stale ? " uc-stale" : "") + '">Usage data ' + esc(a.text) + (a.stale ? ", stale" : "") + "</div>";
   }
 
+
+
+  function reviewBudgets(rb, nowMs) {
+    var head = '<div class="uc-sub">Reviewer budgets <span class="w-muted">free plans; part of each cap is held for scheduled tasks</span></div>';
+    if (!rb || rb.state === "not_installed") { return head + '<div class="w-empty">' + esc((rb && rb.note) || "Reviewer budget not reported yet.") + "</div>"; }
+    if (rb.state !== "ok") { return head + '<div class="w-empty">Reviewer budget not readable: ' + esc(rb.error || "unknown error") + ".</div>"; }
+    var cloud = arr(rb.reviewers).filter(function (r) { return !r.local; }), locals = arr(rb.reviewers).filter(function (r) { return r.local; });
+
+    var bulkOut = function (r) { return !!r.blocked_until || (r.cap != null && r.left_bulk === 0); };
+    var left = function (v) { return v == null ? "no cap" : v + " left"; };
+    var out = cloud.filter(bulkOut).length;
+    var cells = cloud.map(function (r) {
+      var cap = r.cap > 0 ? r.cap : 0, used = r.used || 0, res = r.reserve || 0;
+      var cls = r.blocked_until ? " uc-rb-crit" : (bulkOut(r) ? " uc-rb-warn" : "");
+      var state = r.blocked_until ? "limit reached, back " + C().when(r.blocked_until, nowMs) : bulkOut(r) ? "bulk out, " + left(r.left_scheduled) + " for scheduled" : r.left_bulk == null ? "no cap" : r.left_bulk + " left for bulk";
+      var win = r.window === "week" ? "7 days" : r.window === "day" ? "today" : r.window;
+      var spec = { kind: "Reviewer budget", title: r.reviewer, state: r.blocked_until ? "red" : cls ? "amber" : "green", badges: [r.family, r.cap_source === "learned" ? "learned cap" : "seed cap"],
+        facts: [["Window", win + (r.resets_at && r.resets_at !== "rolling" ? ", resets " + C().when(r.resets_at, nowMs) : ", rolling")], ["Used", (r.used || 0) + " of " + (r.cap == null ? "no cap" : r.cap)],
+          ["Bulk work", (r.used_bulk || 0) + " used, " + left(r.left_bulk)], ["Scheduled tasks", (r.used_scheduled || 0) + " used, " + left(r.left_scheduled) + " (reserve " + res + ")"],
+          ["Cap", r.cap_source === "learned" ? "learned from a real limit hit" : "seed guess (UNVERIFIED until the first limit hit)"],
+          ["Top callers", arr(r.top_callers).filter(Array.isArray).map(function (c) { return String(c[0] == null ? "?" : c[0]) + " " + String(c[1] == null ? 0 : c[1]); }).join(", ") || "none"], ["Blocked until", r.blocked_until || "not blocked"]] };
+      var w = function (v) { return cap ? Math.min(100, 100 * v / cap).toFixed(1) : 0; };
+      return '<div class="uc-rb' + cls + '"' + dt(spec) + ' tabindex="0"><div class="uc-name">' + esc(r.reviewer) + ' <span class="w-muted">' + esc(win) + "</span></div>" +
+        '<div class="uc-rb-bar"><span style="width:' + w(used) + "%;background:" + esc(C().chart("cloud")) + '"></span><i style="width:' + w(res) + '%"></i></div>' +
+        '<div class="uc-lnum"><b>' + esc(r.used || 0) + '</b><span>of ' + esc(r.cap == null ? "-" : r.cap) + "</span></div>" +
+        '<div class="w-muted">' + esc(state) + "</div></div>";
+    }).join("");
+    var share = rb.local_share_24h == null ? "n/a" : pct(rb.local_share_24h);
+    return head + '<div class="w-muted uc-unit">' + out + " of " + cloud.length + " out for bulk work. Local first pass (" + esc(locals.map(function (r) { return r.reviewer; }).join(", ")) +
+      ", no quota): " + share + " of reviews in 24 hours. Click a reviewer for its window and callers.</div><div class=\"uc-rbs\">" + cells + "</div>";
+  }
+
   ConucoWidgets.register("usage-cost", {
     render: function (el, data, ctx) {
       var u = data.usage || null, o = data.ollama || {}, inc = arr((data.incidents || {}).items), now = Date.now(), core = C();
@@ -71,7 +104,7 @@
       var feedAge = core.age(u.written_at, now, FEED_STALE_S);
       var loc = u.local || {};
       var hbTimes = LOCALS.map(function (x) { return (loc[x[0]] || {}).heartbeat_at; }).filter(Boolean);
-      hbTimes.sort(function (a, b) { return (Date.parse(b) || 0) - (Date.parse(a) || 0); });
+      hbTimes.sort(function (a, b) { return (Date.parse(b) || 0) - (Date.parse(a) || 0); });   // newest first (Gemini r1 #6)
       var hbAge = core.age(hbTimes[0], now, HB_STALE_S);
       var groups = core.groupIncidents(inc, now), incWeek = groups.reduce(function (s, x) { return s + x.week; }, 0);
       var stale = feedAge.stale || (hbTimes.length && hbAge.stale);
@@ -96,9 +129,9 @@
       if (L) {
         var maxNow = 1; g.models.forEach(function (m) { maxNow = Math.max(maxNow, g.cell(m, cur), prev >= 0 ? g.cell(m, prev) : 0); });
         var cellFmt = function (m, i) { var v = g.cell(m, i); return v ? (share ? Math.round(100 * v / (g.totals[i] || 1)) + "%" : v) : '<span class="w-muted">-</span>'; };
-        var lastGroup = null, k = h.partial ? 7 / h.day : 1;
+        var lastGroup = null, k = h.partial ? 7 / h.day : 1;   // a partial week is compared at its pace
         var rows = g.models.map(function (m, j) {
-          var col = core.color(m, j), wh = core.where(m), grp = wh === "cloud" ? "Cloud" : wh === "local" ? "Local (on the shop)" : "Not named";
+          var col = core.color(m, j), wh = core.where(m), grp = wh === "cloud" ? "Cloud" : wh === "local" ? "Local (on your machines)" : "Not named";
           var sep = grp !== lastGroup ? '<tr class="uc-grp"><td colspan="' + (L + 4) + '">' + esc(grp) + "</td></tr>" : ""; lastGroup = grp;
           var vNow = g.cell(m, cur), vPrev = prev >= 0 ? g.cell(m, prev) : 0;
           var mspec = { kind: "Model", title: m, badges: [wh], facts: [["Unit", UNIT], ["This week", vNow + " of " + g.totals[cur]], ["Last week", prev >= 0 ? vPrev + " of " + g.totals[prev] : "n/a"], ["Six weeks", g.sums[m] || 0]],
@@ -150,6 +183,8 @@
           '<div class="w-muted">Last output ' + esc(lastSeen) + "</div>" +
           '<div class="uc-age' + (s.age.stale ? " uc-stale" : "") + '">Reading ' + esc(s.age.text) + (s.age.stale ? ", stale" : "") + "</div></div>";
       }).join("") + "</div>");
+
+      html.push(reviewBudgets(data.review_budget, now));
       el.innerHTML = html.join("");
       Array.prototype.forEach.call(el.querySelectorAll(".uc-tog button"), function (b) {
         b.onclick = function (ev) { ev.stopPropagation(); el._ucShare = b.getAttribute("data-uc") === "s"; ConucoWidgets.reg["usage-cost"].render(el, data, ctx); };

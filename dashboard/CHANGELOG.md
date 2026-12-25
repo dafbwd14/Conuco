@@ -1,7 +1,21 @@
-# Conuco Dashboard (tester package) changelog
+# Conuco Dashboard changelog
 
 ## SUMMARY
-Version 1.46.3, dated 2026-12-09, is the current version. Version 1.39.1, dated 2026-11-20, was the first tester package.
+Version 1.72.1, dated 2026-12-25, is the current version. Version 1.39.1, dated 2026-11-20, was the first tester package.
+
+## 1.72.1 (2026-12-25)
+Everything since 1.46.3.
+- Home says what is true now. "Waiting on you" is one number everywhere and its "View all" lists the same items. Failed jobs, jobs below the bar and jobs you hold on purpose are counted apart.
+- Plain words when something does not answer. A card that cannot read its data keeps the old time, turns amber and says so; the technical detail goes to the log.
+- Every card shows when its data was last read.
+- Faster: scripts, styles and drawings are sent packed, and your browser asks whether a file changed instead of fetching it again. The opening tree plays in full once per browser session.
+- Library: the tree and the summary show true totals for every section, and the catalog can be read to its last item.
+- Apps and add-ons: a card that lists the packages in your apps folder and checks their manifests. Nothing is installed or run from there.
+- One status address, /conuco/status.json, answers this machine only, for a monitor of your own.
+- Phone: the header takes two rows less, tabs fit, and an address without a page opens Home and says so.
+- A page that asks for many files at once gets all of them.
+- `CONUCO_HOME` now moves everything: accounts, settings, board, data and logs as well as agents. If you already set it, stop the dashboard, back up both folders, then copy from `~/.conuco` only what your own folder does not have yet (`cp -Rn ~/.conuco/. "${CONUCO_HOME:?}"/` never replaces a file). Without your `accounts.json` there it asks you to make a new admin account.
+- The handoff inbox moved from `conuco/bridge/inbox` in your home folder to `.conuco/bridge/inbox` (with `CONUCO_HOME` set, `bridge/inbox` in there). If you have files waiting in the old place, move them over.
 
 ## 1.46.3 (2026-12-09)
 - A new look: calm navy, one type scale, the same cards everywhere, and colour used only for status. Healthy tiles stay quiet; blue is the one colour you can click.

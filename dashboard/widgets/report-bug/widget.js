@@ -31,7 +31,7 @@
           a.href = URL.createObjectURL(new Blob([text], {type: "application/json"}));
           var gi = out.querySelector("[data-act=issue]");
           if (gi) {
-            gi.href = b.issue_new + "?labels=bug";
+            gi.href = b.issue_new + "?labels=bug";    // empty form: the report leaves this machine only when the user pastes it (GitHub release review, finding 2)
             out.querySelector("[data-act=copy]").onclick = function () {
               var done = function (ok) { msg.className = ok ? "w-msg" : "w-msg w-err"; msg.textContent = ok ? "Copied. Paste it into the GitHub form." : "Could not copy: use Save as a file and attach it."; };
               if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text)

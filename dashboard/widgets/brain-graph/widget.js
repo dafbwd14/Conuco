@@ -24,23 +24,23 @@
     if (!cv || typeof cv.getContext !== "function") { return; }
     var cx = cv.getContext("2d"), run = { filter: "" }; el._bgRun = run;
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!g || !Array.isArray(g.nodes) || !g.nodes.length) {
+    if (!g || !Array.isArray(g.nodes) || !g.nodes.length) {   // 1.40.0: no research graph yet; say so instead of throwing
       var nt = el.querySelector(".bg-wrap"); if (nt) { nt.innerHTML = '<div class="w-muted">No research graph yet.</div>'; } return;
     }
     var hub = typeof g.hub === "number" && g.nodes[g.hub] ? g.hub : 0, edges = (g.edges || []).filter(function (e) { return g.nodes[e[0]] && g.nodes[e[1]]; });
     var N = g.nodes.map(function (n, i) { return { i: i, label: String(n[0] || ""), grp: n[1], w: +n[2] || 5, desc: String(n[3] || ""), added: n[4] || "", src: n[5] || "", theme: n[6] || n[1], key: n[7] || "", col: n[8] || COL[n[1]] || "#888", nb: [], kids: [], ph: (i * 2.399) % 6.28, bloom: 0 }; });
     edges.forEach(function (e) { N[e[0]].nb.push(N[e[1]]); N[e[1]].nb.push(N[e[0]]); });
     var H0 = N[hub], pats = N.filter(function (n) { return n.grp === "pattern" && n !== H0; }).sort(function (a, b) { return b.w - a.w; });
-    var order = []; pats.forEach(function (p, i) { if (i % 2) { order.unshift(p); } else { order.push(p); } });
+    var order = []; pats.forEach(function (p, i) { if (i % 2) { order.unshift(p); } else { order.push(p); } });   // heaviest in the middle
     N.forEach(function (n) {
       if (n === H0 || n.grp === "pattern") { return; }
-      var ps = n.nb.filter(function (o) { return o.grp === "pattern" && o !== H0; }).sort(function (a, b) { return a.kids.length - b.kids.length || b.w - a.w; });
+      var ps = n.nb.filter(function (o) { return o.grp === "pattern" && o !== H0; }).sort(function (a, b) { return a.kids.length - b.kids.length || b.w - a.w; });   // hang under the least crowded pattern it links to
       n.parent = ps[0] || order.slice().sort(function (a, b) { return a.kids.length - b.kids.length; })[0] || H0; n.real = !!ps[0];
       n.parent.kids.push(n);
     });
     order.forEach(function (p) { p.parent = H0; p.real = p.nb.indexOf(H0) >= 0; p.kids.sort(function (a, b) { return a.grp < b.grp ? -1 : a.grp > b.grp ? 1 : b.w - a.w; }); });
-    var ROW = 26, YA = 264, deep = YA;
-    order.forEach(function (p, i) {
+    var ROW = 26, YA = 264, deep = YA;   // 1.5.0: shallow and deep roots take turns, so every name has two slots of width
+    order.forEach(function (p, i) {   // a deep root starts under the items of its two shallow neighbours, whose names reach across it
       var above = i % 2 ? Math.max(order[i - 1].kids.length, order[i + 1] ? order[i + 1].kids.length : 0) : 0;
       p.y0 = YA + (above ? above * ROW + 16 : 0); deep = Math.max(deep, p.y0 + p.kids.length * ROW);
     });
@@ -54,7 +54,7 @@
         p.kids.forEach(function (k, j) { k.x = p.x + (j % 2 ? 4 : -4); k.y = p.y0 + j * ROW; k.r = 3.5 + k.w * 0.7; }); });
       return true;
     }
-    function fit(tx, max) {
+    function fit(tx, max) {   // a name on one line, or split at a space into two; only then cut
       if (cx.measureText(tx).width <= max) { return [tx]; }
       var words = tx.split(" "), best = null;
       for (var k = 1; k < words.length; k++) {
@@ -65,7 +65,7 @@
       while (tx.length > 4 && cx.measureText(tx + "…").width > max) { tx = tx.slice(0, -1); }
       return [tx + "…"];
     }
-    function boxOf(ls, x, y, step, align) {
+    function boxOf(ls, x, y, step, align) {   // where a name sits, so the name is a way in too
       var w = 0; ls.forEach(function (tx) { w = Math.max(w, cx.measureText(tx).width); });
       var x0 = align === "center" ? x - w / 2 : x; return [x0 - 3, y - 8, x0 + w + 3, y + (ls.length - 1) * step + 6];
     }
@@ -99,7 +99,7 @@
       var gl = cx.createRadialGradient(H0.x, H0.y, 4, H0.x, H0.y, 220); gl.addColorStop(0, "rgba(240,180,76,.30)"); gl.addColorStop(1, "rgba(240,180,76,0)"); cx.fillStyle = gl; cx.fillRect(H0.x - 240, 0, 480, 280);
       cx.strokeStyle = "rgba(143,209,106,.5)"; cx.lineWidth = 1.2; cx.beginPath(); cx.moveTo(0, H0.y + 28); cx.lineTo(H0.x - 26, H0.y + 28); cx.moveTo(H0.x + 26, H0.y + 28); cx.lineTo(W, H0.y + 28); cx.stroke();
       cx.lineCap = "round";
-      edges.forEach(function (e) {
+      edges.forEach(function (e) {   // every real link: main roots thick and gold, cross links fine
         var a = N[e[0]], b = N[e[1]], tree = isTree(a, b), on = hover && (hover === a || hover === b), al = Math.min(lit(a), lit(b));
         cx.globalAlpha = on ? 1 : (tree ? 0.75 : 0.2) * (hover ? Math.max(al, 0.25) : al);
         cx.strokeStyle = on ? (hover === a ? b.col : a.col) : tree ? "#b58a3c" : "#8e97b5";
@@ -121,14 +121,14 @@
 
       cx.textAlign = "center"; cx.textBaseline = "alphabetic"; cx.lineWidth = 3; cx.strokeStyle = "rgba(14,12,11,.9)";
       cx.globalAlpha = 1; cx.font = "700 13px system-ui"; cx.strokeText(H0.label, H0.x, H0.y - 26); cx.fillStyle = "#f7d774"; cx.fillText(H0.label, H0.x, H0.y - 26);
-      order.forEach(function (p) {
+      order.forEach(function (p) {   // pattern names: always whole, on two lines when one is too wide
         cx.globalAlpha = lit(p); cx.font = "600 " + (sw > 84 ? 11 : 10) + "px system-ui";
         var ls = fit(p.label, Math.max(48, sw * 2 - 34)), y = p.y - p.r - 7 - (ls.length - 1) * 12;
         cx.fillStyle = hover === p ? "#fff" : p.col; p.box = boxOf(ls, p.x, y, 12, "center");
         ls.forEach(function (tx, k) { cx.strokeText(tx, p.x, y + k * 12); cx.fillText(tx, p.x, y + k * 12); });
       });
       cx.font = "10px system-ui"; cx.textAlign = "left";
-      N.forEach(function (n) {
+      N.forEach(function (n) {   // item names: beside the item, reaching over the next root, which hangs in the other band
         if (n === H0 || n.grp === "pattern") { return; }
         n.box = null;
         var show = hover === n || (hover && near(n)) || lab >= 70; if (!show) { return; }
@@ -140,7 +140,7 @@
     }
     function pick(ev) { var rc = cv.getBoundingClientRect(), mx = ev.clientX - rc.left, my = ev.clientY - rc.top, best = null, bd = 1e9;
       N.forEach(function (n) { var d = Math.hypot(n.x - mx, n.y - my) - n.r; if (d < 9 && d < bd) { bd = d; best = n; } });
-      if (!best) { N.forEach(function (n) { var b = n.box, d = Math.hypot(n.x - mx, n.y - my); if (b && mx >= b[0] && mx <= b[2] && my >= b[1] && my <= b[3] && d < bd) { bd = d; best = n; } }); }
+      if (!best) { N.forEach(function (n) { var b = n.box, d = Math.hypot(n.x - mx, n.y - my); if (b && mx >= b[0] && mx <= b[2] && my >= b[1] && my <= b[3] && d < bd) { bd = d; best = n; } }); }   // 1.5.0: a name is a way in too; where names overlap, the nearest item wins
       return { n: best, x: mx, y: my }; }
     cv.onmousemove = function (ev) {
       var p = pick(ev); hover = p.n; cv.style.cursor = hover ? "pointer" : "default";
@@ -183,14 +183,14 @@
   var SER = ["#338CED", "#E76624", "#00A888", "#D28E05", "#E24D8B", "#0AAC23", "#9887EF", "#EB6263"];
   function series(el) {
     var out = SER.slice();
-    try { var cs = window.getComputedStyle(el); for (var k = 0; k < 8; k++) { var v = cs.getPropertyValue("--ds-series-" + (k + 1)).trim(); if (/^#[0-9a-f]{6}$/i.test(v)) { out[k] = v; } } } catch (e) {  }
+    try { var cs = window.getComputedStyle(el); for (var k = 0; k < 8; k++) { var v = cs.getPropertyValue("--ds-series-" + (k + 1)).trim(); if (/^#[0-9a-f]{6}$/i.test(v)) { out[k] = v; } } } catch (e) { /* tokens not loaded: fixed palette */ }
     return out;
   }
   var LEAF_MAX = 8;
   function nf(n) { return (+n || 0).toLocaleString("en-US"); }
   function day(d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ""); return m ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+m[2] - 1] + " " + (+m[3]) + ", " + m[1] : ""; }
   function build(R, pal) {
-    var nodes = [["Farm Brain", "hub", 10, "Everything filed grows the Brain: " + nf(R.totals.sources) + " sources in " + nf(R.totals.areas) + " areas, plus " + nf(R.totals.packs) + " research packs.", "", "", "", "hub", "#f0b44c"]], edges = [];
+    var nodes = [["Brain", "hub", 10, "Everything filed grows the Brain: " + nf(R.totals.sources) + " sources in " + nf(R.totals.areas) + " areas, plus " + nf(R.totals.packs) + " research packs.", "", "", "", "hub", "#f0b44c"]], edges = [];
     var areas = {}; (R.areas || []).forEach(function (a) { areas[a.id] = a; });
     var roots = (R.themes || []).map(function (t, i) { return { id: t.id, name: t.name, col: pal[i % 8], n: t.sources, desc: nf(t.sources) + " sources in " + t.areas.length + " areas" + (t.new ? ", " + t.new + " new" : ""),
       leaves: t.areas.map(function (id) { var a = areas[id]; return a ? { key: "area:" + id, label: a.name + " " + nf(a.sources), n: a.sources, added: a.new ? a.first : "",
@@ -217,7 +217,7 @@
     var stWord = { shelf: "On the shelf", held: "Waiting on a licence call", waiting: "Not fetched yet" };
     var areaRow = function (a) { return [a.name, nf(a.sources), nf(a.shelf), nf(a.held), nf(a.waiting), a.last ? day(a.last) : "–"]; };
     var head = ["Area", "Sources", "On shelf", "Waiting on Owner", "Not fetched", "Last filed"];
-    var note = "From the Conuco-Sources record" + (R.head ? " at " + String(R.head).split(" ")[0] : "") + ", mirrored to the NAS nightly.";
+    var note = "From the Sources record" + (R.head ? " at " + String(R.head).split(" ")[0] : "") + ", mirrored to the NAS nightly.";
     return function (key) {
       var p = String(key || "").split(":"), kind = p[0], id = p.slice(1).join(":");
       if (kind === "hub" || kind === "all") {
@@ -260,7 +260,7 @@
         return;
       }
       var key = (R.head || "") + ":" + R.totals.sources + ":" + R.totals.packs;
-      if (el._bgKey === key && el._bgRun && el.querySelector(".bg-roots")) { return; }
+      if (el._bgKey === key && el._bgRun && el.querySelector(".bg-roots")) { return; }   // already running this record
       el._bgKey = key;
       var pal = typeof window !== "undefined" ? series(el) : SER, g = build(R, pal);
       R.detailFor = details(R, g.roots);
@@ -275,7 +275,7 @@
         '<div class="bg-leg">' + g.roots.map(function (t) { return '<button type="button" class="bg-grp" data-g="' + esc(t.id) + '"><i style="background:' + t.col + '"></i>' + esc(t.name) + "</button>"; }).join("") +
         (newA.length + newP.length ? '<span><i class="bg-ring"></i>new in the last ' + R.new_days + " days</span>" : "") + "</div>" +
         '<div class="bg-wrap"><canvas class="bg-roots" aria-label="Research roots: the Brain on top, research themes as main roots, subject areas under them"></canvas><div class="bg-tip"></div></div>' +
-        '<div class="bg-note">From ' + nf(T.sources) + " sources filed through " + esc(day(R.as_of)) + " in the Conuco-Sources record. Each theme is a main root; each subject area hangs under its theme, sized by how many sources it holds. Hover to light a root; click a light or its name for its sources.</div>";
+        '<div class="bg-note">From ' + nf(T.sources) + " sources filed through " + esc(day(R.as_of)) + " in the Sources record. Each theme is a main root; each subject area hangs under its theme, sized by how many sources it holds. Hover to light a root; click a light or its name for its sources.</div>";
       Array.prototype.forEach.call(el.querySelectorAll(".bg-kpi"), function (b) { b.onclick = function () { if (ctx && typeof ctx.detail === "function") { var sp = R.detailFor("kpi:" + b.getAttribute("data-k")); if (sp) { ctx.detail(sp); } } }; });
       if (typeof document !== "undefined" && typeof window !== "undefined") { try { start(el, R, g, ctx); } catch (e) { if (typeof console !== "undefined") { console.warn("research roots:", e && e.message); } } }
     }

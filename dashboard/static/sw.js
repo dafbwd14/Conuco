@@ -5,9 +5,9 @@
 
 
 "use strict";
-var SHELL = "conuco-shell-1.46.3";
-var PRECACHE = ["/", "/static/tokens.css", "/static/app.css", "/static/design.css", "/static/app.js", "/static/logo-mark.png",
-  "/static/logo-trunk.png", "/static/brain-tree-light.webp", "/static/favicon.png", "/static/icon-192.png", "/static/apple-touch-icon.png",
+var SHELL = "conuco-shell-1.72.1";
+var PRECACHE = ["/", "/static/tokens.css", "/static/app.css", "/static/design.css", "/static/app.js", "/static/logo-mark.svg",
+  "/static/logo-trunk.svg", "/static/brain-tree-light.webp", "/static/favicon.svg", "/static/icon-192.png", "/static/apple-touch-icon.png",
   "/manifest.webmanifest"];
 var OFFLINE = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" " +
   "content=\"width=device-width,initial-scale=1\"><title>Conuco: offline</title><style>body{margin:0;min-height:100vh;" +
@@ -43,11 +43,11 @@ self.addEventListener("fetch", function (event) {
   if (req.method !== "GET") { return; }
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) { return; }
-  if (url.pathname.indexOf("/api/") === 0 || url.pathname === "/healthz" || url.pathname === "/sw.js") { return; }
+  if (url.pathname.indexOf("/api/") === 0 || url.pathname === "/healthz" || url.pathname === "/sw.js") { return; }  // network only, never stored
   if (req.mode === "navigate") {
     event.respondWith(fetch(req).then(function (r) {
 
-      if (r.ok && !r.redirected && (url.pathname === "/" || url.pathname === "/index.html")) {
+      if (r.ok && !r.redirected && (url.pathname === "/" || url.pathname === "/index.html")) {   // 1.42.0: never the sign-in page
         var copy = r.clone(); caches.open(SHELL).then(function (c) { c.put("/", copy); });
       }
       return r;

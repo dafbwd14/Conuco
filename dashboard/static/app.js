@@ -21,7 +21,7 @@
       box.appendChild(out);
       top.insertBefore(box, clock);
       var va = document.querySelector(".viewas");
-      if (va) { va.style.display = "none"; }
+      if (va) { va.style.display = "none"; }   // roles are enforced by the server now, not previewed
     });
   });
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -110,16 +110,29 @@
   window.ConucoPickCards = {html: pkCards, wire: pkWire, collect: pkCollect};
   var page = (location.hash || "#home").slice(1) || "home";
   var timers = [];
-  var gen = 0;
+  var gen = 0;   // 1.38.2: bumped on every page change; a widget from an earlier page never draws into this one
 
-  function api(name) {
+
+
+
+
+  var HEAVY_FEEDS = {brain_index: 1, brain_graph: 1, lessons: 1}, HEAVY_LIFE_MS = 300000, heavy = {};
+  function apiFetch(name) {
     return fetch("/api/data/" + name, {cache: "no-store"}).then(function (r) { return r.json(); })
       .then(function (j) { if (!j.ok) { throw new Error(j.error || "error"); } return j.data; });
   }
-  var APPROVE_BUSY = {};
+  function api(name) {
+    var h = heavy[name], now = Date.now();   // 1.61.0: any feed asked for twice within two seconds is fetched once (one page had seven widgets each fetching brain_rd)
+    if (h && now - h.at < (HEAVY_FEEDS[name] ? HEAVY_LIFE_MS : 2000)) { return h.p; }
+    h = heavy[name] = {at: now, p: apiFetch(name)};
+    h.p.catch(function () { if (heavy[name] === h) { delete heavy[name]; } });
+    return h.p;
+  }
+  var APPROVE_BUSY = {};   // items with a decision in flight or already recorded (TKT-1575)
   function post(path, body) {
+    Object.keys(heavy).forEach(function (k) { if (!HEAVY_FEEDS[k]) { delete heavy[k]; } });
     return fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-Conuco": "1"}, body: JSON.stringify(body)})
-      .then(function (r) { return r.json(); });
+      .then(function (r) { Object.keys(heavy).forEach(function (k) { if (!HEAVY_FEEDS[k]) { delete heavy[k]; } }); return r.json(); });
   }
 
   var CONSOLE_PATH = /^[a-z]+(\/[0-9]+)?(\/(cancel|rerun))?(\?limit=[0-9]{1,4})?$/;
@@ -137,10 +150,10 @@
       var reader = r.body.getReader(), dec = new TextDecoder(), buf = "";
       function pump() {
         return reader.read().then(function (x) {
-          if (x.done) { if (buf.trim()) { try { onEvent(JSON.parse(buf)); } catch (e) {  } } return; }
+          if (x.done) { if (buf.trim()) { try { onEvent(JSON.parse(buf)); } catch (e) { /* partial line */ } } return; }
           buf += dec.decode(x.value, {stream: true});
           var lines = buf.split("\n"); buf = lines.pop();
-          lines.forEach(function (ln) { if (ln.trim()) { try { onEvent(JSON.parse(ln)); } catch (e) {  } } });
+          lines.forEach(function (ln) { if (ln.trim()) { try { onEvent(JSON.parse(ln)); } catch (e) { /* skip bad line */ } } });
           return pump();
         });
       }
@@ -178,6 +191,12 @@
   function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
   function clamp01(t) { return t < 0 ? 0 : (t > 1 ? 1 : t); }
   function rgba(c, a) { return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; }
+
+  function localTime(ts, day, now) {   /* a stamp from another day always carries its date */
+    var s = String(ts || "").replace(" ", "T"), d = new Date(/T\d.*(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : s + "Z");
+    if (!s || isNaN(d)) { return "unknown"; }
+    return d.toLocaleString("en-US", day || d.toDateString() !== (now || new Date()).toDateString() ? {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"} : {hour: "numeric", minute: "2-digit"});
+  }
   function fmtNum(n) {
     var s = String(Math.round(n || 0)), out = "", i = s.length;
     while (i > 3) { out = "," + s.slice(i - 3, i) + out; i -= 3; }
@@ -228,14 +247,14 @@
     var wx = (x - box.ox) / box.W * 1000, wy = (y - box.oy) / box.H * 563, u = (wx - 499) / 425, v = (wy - 140) / 134;
     return u * u + v * v <= 1 && Math.hypot(wx - 499, (wy - 262) * 1.3) > 46;
   }
-  function readTwigs(img) {
+  function readTwigs(img) {   // brightness of the art, so the lights can sit on its twigs; none when it cannot be read
     try {
       var c = document.createElement("canvas"), g; c.width = 1000; c.height = 563; g = c.getContext("2d", {willReadFrequently: true}); g.drawImage(img, 0, 0, 1000, 563);
       var d = g.getImageData(0, 0, 1000, 563).data;
       return function (x, y) { if (x < 0 || y < 0 || x >= 1000 || y >= 563) { return 0; } var i = (y * 1000 + x) * 4; return (d[i] + d[i + 1] + d[i + 2]) * d[i + 3]; };
     } catch (e) { return null; }
   }
-  function toTwig(n, box, taken) {
+  function toTwig(n, box, taken) {   // the brightest free place close by, so lights rarely share one and do not burn out to white
     var x = Math.round((n.x - box.ox) / box.W * 1000), y = Math.round((n.y - box.oy) / box.H * 563), b = -1, bx = x, by = y, dx, dy, l, cell = function (a, c) { return Math.round(a / 6) + "," + Math.round(c / 6); };
     for (var reach = 8; b < 0 && reach <= 24; reach += 8) {
       for (dx = -reach; dx <= reach; dx += 2) { for (dy = -reach; dy <= reach; dy += 2) {
@@ -300,16 +319,16 @@
 
   var BRAIN = {bg: null, named: false, asked: false, note: ""};
   function cssVar(n) { try { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); } catch (e) { return ""; } }
-  function hexRgb(h) {
+  function hexRgb(h) {   // a token may override a colour (--canopy-<section id>); the fallback is the --grey token
 
     h = String(h || cssVar("--grey") || "#5E6580");
-    try { var g = hexRgb.g || (hexRgb.g = document.createElement("canvas").getContext("2d")); g.fillStyle = "#000"; g.fillStyle = h; h = String(g.fillStyle); } catch (e) {  }
+    try { var g = hexRgb.g || (hexRgb.g = document.createElement("canvas").getContext("2d")); g.fillStyle = "#000"; g.fillStyle = h; h = String(g.fillStyle); } catch (e) { /* keep h */ }
     var m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(h);
     if (m) { return [+m[1], +m[2], +m[3]]; }
     var v = parseInt(h.slice(1, 7), 16); return isNaN(v) ? [128, 128, 128] : [v >> 16 & 255, v >> 8 & 255, v & 255];
   }
   function seeded(i) { var n = Math.sin(i * 127.1 + 311.7) * 43758.5453; return n - Math.floor(n); }
-  function brainTree(done) {
+  function brainTree(done) {   // the Brain model's file, once; done() runs when it is there or cannot load
     if (window.ConucoBrainTree && window.ConucoBrainTree.place) { done(); return; }
     var s = document.createElement("script"); s.src = "/widgets/brain-board/tree.js"; s.onload = s.onerror = function () { done(); };
     document.head.appendChild(s);
@@ -321,12 +340,12 @@
     if (!M || !M.leaves || !M.leaves.length) { return false; }
     var rank = {}, items = [], N, sx = box.W / 1000, sy = box.H / 563, F = M.FORK, far = function (p) { return Math.hypot(p.x - F.x, p.y - F.y); };
     (bg.nodes || []).forEach(function (n, i) { if (n.t !== "class" && n.t !== "division") { items.push({id: n.id, mod: n.mod || "", i: i}); } });
-    items.sort(function (a, b) { return (a.mod ? 0 : 1) - (b.mod ? 0 : 1) || (a.mod < b.mod ? -1 : a.mod > b.mod ? 1 : 0) || a.i - b.i; });
+    items.sort(function (a, b) { return (a.mod ? 0 : 1) - (b.mod ? 0 : 1) || (a.mod < b.mod ? -1 : a.mod > b.mod ? 1 : 0) || a.i - b.i; });   // the canopy feed is already in this order
     items.forEach(function (x, k) { rank[x.id] = k; });
     N = Math.max(1, items.length);
     var when = function (L) { var r = rank[L.n.id]; if (r == null && L.by) { r = rank[L.by.n.id]; } return r == null ? N : r; };
     M.classes.forEach(function (c) {
-      c.cells.forEach(function (q) {
+      c.cells.forEach(function (q) {   // same places, new order: oldest by the branch, newest at the tip
         var spots = q.L.map(function (L) { return {x: L.x, y: L.y}; }).sort(function (a, b) { return far(a) - far(b); });
         q.L.slice().sort(function (a, b) { return when(a) - when(b); }).forEach(function (L, k) { L.x = spots[k].x; L.y = spots[k].y; });
       });
@@ -375,12 +394,12 @@
     KG.growth = growth;
     KG.bright = 0.55 + 0.45 * growth;
     KG.brain = false;
-    if (LIGHT) {
+    if (LIGHT) {   // the light tree's canopy is the library or nothing: never made-up lights
       KG.growth = 1; KG.bright = 1;
       if (!layoutBrain(box, $("#hero"))) { KG.maxDist = 1; BRAIN.note = BRAIN.note || "Library not loaded: the canopy is left bare"; }
       return;
     }
-    var crownScale = LIGHT ? 1 : 0.62 + 0.38 * growth;
+    var crownScale = LIGHT ? 1 : 0.62 + 0.38 * growth;   // the light tree is full size and fills in
     var cx = KG.crownCx, cy = KG.crownCy;
     var rw = box.W * (LIGHT ? 0.425 : 0.46) * crownScale, rh = box.H * (LIGHT ? 0.238 : 0.31) * crownScale;
     var cutY = box.oy + box.H * 0.67;
@@ -578,6 +597,11 @@
       cx: r.left - lr.left + r.width / 2, cy: r.top - lr.top + r.height / 2};
   }
 
+
+
+
+  function treeSeen() { try { return sessionStorage.getItem("conuco.tree.seen") === "1"; } catch (e) { return false; } }
+  function treeDone() { try { sessionStorage.setItem("conuco.tree.seen", "1"); } catch (e) { /* shown again next time */ } }
   function showLoader(auto) {
     var L = $("#loader"), c = $("#sky"), hero = $("#hero"), pulseEl = $("#pulse");
     var reduce = prefersReduce();
@@ -588,10 +612,10 @@
 
     LIGHT = !!(SITE && SITE.light_tree) && !lightFailed;
     L.classList.toggle("light", LIGHT);
-    function noLight() {
+    function noLight() {   // the picture did not load: the trunk picture and its own canopy, now and on every replay
       if (!LIGHT || showLoader.run !== run) { return; }
       LIGHT = false; lightFailed = true; KG.layer = null; laid = false; L.classList.remove("light");
-      hero.onload = function () { applyLayout(); }; hero.src = "/static/logo-trunk.png";
+      hero.onload = function () { applyLayout(); }; hero.src = "/static/logo-trunk.svg";
     }
     hero.onerror = noLight;
     if (LIGHT && hero.getAttribute("src") !== LIGHT_ART) { hero.src = LIGHT_ART; }
@@ -606,7 +630,7 @@
     KG.bots = []; KG.active = []; KG.awake = []; KG.pulseClumps = [];
     pulses = []; nextPulse = 0;
 
-    var run = showLoader.run = (showLoader.run || 0) + 1;
+    var run = showLoader.run = (showLoader.run || 0) + 1;   // a replay takes over: answers and pictures of an older run are ignored
     function applyLayout() {
       if (showLoader.run !== run) { return; }
       var box = heroBox(L);
@@ -659,7 +683,7 @@
 
     function finish() {
       if (done || showLoader.run !== run) { return; }
-      done = true;
+      done = true; treeDone();   /* only once it has ended or was closed: a load that is cut short shows it again */
       L.classList.add("hidden");
       if (anim) { cancelAnimationFrame(anim); anim = null; }
       if (closeTimer) { clearTimeout(closeTimer); }
@@ -672,7 +696,7 @@
     }
 
     function drawCircle(g, box, t) {
-      return;
+      return; // outer ring removed: the logo already carries its own ring
 
       var p = clamp01(t / 1200);
       if (p <= 0) { return; }
@@ -729,7 +753,7 @@
       pulses = live;
     }
 
-    var GROW_T0 = 1500, GROW_DUR = 7800, NODE_FADE = 700;
+    var GROW_T0 = 1500, GROW_DUR = 7800, NODE_FADE = 700; // canopy builds from 1.5 s and is complete at 10 s
     function crownAlpha(t) {
       return easeOut(clamp01((t - GROW_T0) / 400));
     }
@@ -801,7 +825,7 @@
         g.globalAlpha = 0.95;
         g.drawImage(KG.layer, 0, 0, w, h);
         g.globalAlpha = 1;
-        if (lf < 1) {  }
+        if (lf < 1) { /* links settle in with the finished canopy */ }
       }
 
       var i, n, sc, glow, grd, flash, rr;
@@ -923,7 +947,7 @@
     L.onmouseleave = function () { showTip(null); };
     L.onclick = function (ev) {
       var h = ev && ev.clientX != null ? hitCluster(ev) : null;
-      if (h && h.cl !== tipFor) { showTip(h); return; }
+      if (h && h.cl !== tipFor) { showTip(h); return; }   // a tap: first show what it is
       showTip(null); beginExit();
     };
     window.onresize = function () { if (!done) { KG.layer = null; applyLayout(); } };
@@ -959,7 +983,7 @@
   function mono() { return window.performance && performance.now ? performance.now() : Date.now(); }
   var STRIP_WORD = {red: "red: needs action", amber: "amber: warning", grey: "unknown: no fresh reading", green: "green"};
   var STRIP_TAB_LABEL = {jobs: "Scheduled tasks", status: "Runs and usage", farm: "Bots and heartbeats", approvals: "Approval queue", active: "Active cards", "health-summary": "Health summary"};
-  function stripTab(src) {
+  function stripTab(src) {   // the tab whose panel owns a strip source
     src = String(src || "");
     if (/^Scheduled jobs|^Failed jobs|^Outage|^Training/.test(src)) { return "jobs"; }
     if (/^Waiting on you/.test(src)) { return "approvals"; }
@@ -968,7 +992,7 @@
     if (/^Hardware|^Share |^NAS/.test(src)) { return "health-summary"; }
     return "status";
   }
-  function stripWhy(p) {
+  function stripWhy(p) {   // the plain reason: the Status tile's own note, without its Live/Stale prefix and never an exception name
     var d = String(p.detail || "").replace(/^(Live|Stale|No data),\s*/, function (m0, w) { return w === "Live" ? "" : w.toLowerCase() + ": "; });
     d = d.replace(/:\s*[A-Z][A-Za-z]*(Error|Exception)\b.*$/, "");
     if (p.source === "Scheduled jobs" && d) { d = "these jobs failed or are overdue: " + d; }
@@ -998,11 +1022,11 @@
     el.innerHTML = cells.join("");
   }
   function hardware() {
-    if (SITE && SITE.home && SITE.home.indexOf("machines") < 0) { $("#hw").classList.add("hidden"); return; }
+    if (SITE && SITE.home && SITE.home.indexOf("machines") < 0) { $("#hw").classList.add("hidden"); return; }   // 1.35.0
 
     var grp = groupOf(page); if (!grp || grp.id !== "health") { $("#hw").classList.add("hidden"); return; }
     $("#hw").classList.remove("hidden");
-    hwRender();
+    hwRender();   // ages out an answer that never came back (a hung request) before asking again
 
 
     var hs = ++HW.hwSeq, ss = ++HW.stSeq, t0 = mono();
@@ -1025,7 +1049,7 @@
     api("shares").then(function (d) {
       if (my <= SH.got) { return; }
       SH.got = my;
-      if ((mono() - t0) / 1000 > SH_MAX_AGE_S) {
+      if ((mono() - t0) / 1000 > SH_MAX_AGE_S) {   // r3 F13: an answer slower than the limit is old on arrival
         SH.shown = false;
         fill("shares", '<span class="err">Unknown: the share listing answered too late (over ' + SH_MAX_AGE_S + " s)</span>");
         return;
@@ -1078,10 +1102,10 @@
     return {state: state, age: age};
   }
   function sbTile(t) {
-    var maxAge = typeof t.max_age_s === "number" ? t.max_age_s : (SB.data.max_age_s || 900);
+    var maxAge = typeof t.max_age_s === "number" ? t.max_age_s : (SB.data.max_age_s || 900);   // 1.43.15: own expiry (localq); 0 stays 0
     var ts = sbTileState(t, Date.now(), SB.data.max_age_s), age = ts.age, state = ts.state;
     if (SB.err && state === "live") { state = "stale"; }
-    var missed = t.id === "localq" && ts.state !== "live";
+    var missed = t.id === "localq" && ts.state !== "live";   // 1.43.15: a missed heartbeat is a failure; a page that lost the server is only Stale
     var colour = state === "live" ? t.colour : (t.id === "heartbeat" || missed ? "red" : "none");
     var label = missed ? "Missed" : state === "live" ? "Live" : state === "stale" ? "Stale" : "No data";
     var num = state === "nodata" || t.value == null ? "&ndash;" : esc(t.value);
@@ -1116,6 +1140,84 @@
     }).catch(function (e) { fail("apps", e); });
   }
 
+
+
+
+  function newVersionNote(m) {
+    var g = gen;
+    api("update_check").then(function (u) {
+      if (g !== gen || !u || !u.newer || !u.latest || $(".ds-update", m)) { return; }
+      if (!/^https:\/\/github\.com\/dafbwd14\/Conuco\/[A-Za-z0-9\/._-]*$/.test(String(u.latest.notes_url))) { u.latest.notes_url = "https://github.com/dafbwd14/Conuco/releases"; }
+      var L = u.latest, d = document.createElement("div");
+      d.className = "ds-update"; d.setAttribute("role", "status");
+      d.innerHTML = '<span class="ds-chip">New</span><span>Conuco <b>' + esc(L.version) + "</b> is out" + (L.date ? " (" + esc(L.date) + ")" : "") +
+        ". You run " + esc(u.running) + '.</span><a href="' + esc(L.notes_url) + '" target="_blank" rel="noopener noreferrer">What is new</a>' +
+        '<a href="#updates">How to update</a>';
+      m.insertBefore(d, m.firstChild);
+    }).catch(function () { /* not an admin, offline or switched off: say nothing */ });
+  }
+
+
+
+
+
+
+
+  var GUIDE = "1", GUIDE_LAY = null, guideOff = "", guideGo = false, guideAt = "";   /* guideAt: the open guide's card on this Home */
+  function guideClosed() {
+    if (guideOff) { return guideOff === GUIDE; }
+    try { return localStorage.getItem("conuco.guide.closed") === GUIDE; } catch (e) { return false; }
+  }
+  function guideSet(v) {
+    guideOff = "";   /* the browser's storage decides, so every tab agrees; held here only when it refuses */
+    try { if (v === GUIDE) { localStorage.setItem("conuco.guide.closed", v); } else { localStorage.removeItem("conuco.guide.closed"); } } catch (e) { guideOff = v; /* until reload */ }
+  }
+  function guideShow(id) {   /* after the button was pressed: bring the card into view, once it and the chat above it have drawn */
+    var g = gen, left = 40, t = setInterval(function () {
+      var s = document.getElementById(id), hd = document.querySelector("header.top");
+      if (g !== gen || !s) { clearInterval(t); return; }
+      if (--left > 0 && (!s.querySelector("[data-guide-close]") || $("#page .body.muted") === $("#page .body"))) { return; }
+      clearInterval(t); s.style.scrollMarginTop = ((hd ? hd.offsetHeight : 0) + 10) + "px"; s.scrollIntoView({block: "start"});
+    }, 100);
+  }
+  function guideButton() {   /* only where this site and the role in view can have the guide */
+    var b = $("#guidebtn"); if (!b) { return; }
+    var put = function () { b.classList.toggle("hidden", !(GUIDE_LAY || []).some(function (x) { return x && x.guide === true && (!x["with"] || visibleTabs().indexOf(String(x["with"])) >= 0); })); };
+    put(); if (GUIDE_LAY) { return; }
+    fetch("/api/layout/current").then(function (r) { return r.json(); }).then(function (r) { if (!GUIDE_LAY) { guideLayout(r); } }).catch(function () { /* no layout yet: the next Home load brings one */ });
+  }
+  function guideLayout(r) {   /* only a good read is kept, also one without a guide; every Home load hands its own over */
+    var d = r && r.ok && r.data; if (!d || !d.pages) { return; }
+    GUIDE_LAY = d.view !== "external" && Array.isArray(d.pages.home) ? d.pages.home : []; guideButton();
+  }
+  document.addEventListener("click", function (ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest("[data-guide-close]") : null; if (!b) { return; }
+    guideSet(GUIDE);
+    var s = b.closest("section"); if (s) { s.remove(); }
+    if ($("#guidebtn")) { $("#guidebtn").focus(); }
+  });
+  function homeWidgets(m) {
+    var g = gen, show = guideGo;
+    guideGo = false; guideAt = "";   /* one press, one scroll, also when this load fails */
+    Promise.all([fetch("/api/widgets").then(function (r) { return r.json(); }), fetch("/api/layout/current").then(function (r) { return r.json(); })]).then(function (res) {
+      if (g !== gen || page !== "home") { return; }
+      guideLayout(res[1]);
+      var cat = res[0].data || [], lay = res[1].ok ? res[1].data : {view: "external", pages: {}};
+      var slots = lay.pages && lay.pages.home;
+      if (!Array.isArray(slots) || !slots.length) { return; }
+      VIEW = lay.view === "external" ? "external" : "internal";
+      var byId = {}; cat.forEach(function (w) { byId[w.id] = w; });
+      slots = slots.filter(function (x) { var w = x && byId[x.widget]; return w && !(lay.view === "external" && w.tag === "internal") && (!x["with"] || visibleTabs().indexOf(String(x["with"])) >= 0) && !(x.guide === true && guideClosed()); }).slice(0, 12);
+      var top = "", rest = "";
+      slots.forEach(function (x, k) {
+        var w = byId[x.widget], h = card("hx" + k, Math.max(3, Math.min(12, Number(x.w) || 12)), typeof x.title === "string" ? x.title : w.title);
+        if (x.top === true) { top += h; } else { rest += h; }
+      });
+      if (top) { m.insertAdjacentHTML("afterbegin", top); }
+      if (rest) { m.insertAdjacentHTML("beforeend", rest); }
+      slots.forEach(function (x, k) { mountWidget(byId[x.widget], "hx" + k, "home", x.opts); if (x.guide === true) { guideAt = "hx" + k; if (show) { guideShow(guideAt); } } });
+    }).catch(function () { /* Home keeps its fixed cards */ });
+  }
   function home() {
     var m = $("#page");
 
@@ -1127,6 +1229,8 @@
       (want("hardware") ? card("hardware", 12, "Hardware") : "") + (want("apps") ? card("apps", 12, "App launcher") : "") +
       (want("overview") ? card("sb-overview", 12, "What is running") : "") + (want("areas") ? card("sb-areas", 12, "Areas") : "") +
       (want("links") ? card("homelinks", 12, "Elsewhere") : "");
+    newVersionNote(m);
+    homeWidgets(m);
     if (want("envstat")) { every(30, envStatus); }
     if (want("brief")) { briefCard(); }
     if (want("hardware")) {
@@ -1150,10 +1254,10 @@
   }
 
 
-  function decideParts(x) {
+  function decideParts(x) {   // an item's id and the rest of its text; for a job also when it runs and the note in brackets
     var ref = x.ref || {}, text = String(x.text || ""), id = String(ref.id || ""), rest = text;
     if (id && text.indexOf(id) === 0) { rest = text.slice(id.length).replace(/^\s+/, ""); }
-    if (ref.type !== "job" && rest.length >= 120) { rest += "…"; }
+    if (ref.type !== "job" && rest.length >= 120) { rest += "…"; }   // the feed cuts a title at 120 characters: say so; the details hold the whole text
     var o = { id: ref.type === "job" ? id.replace(/^com\.conuco\./, "") : id, rest: rest, when: "", note: "" };
     if (ref.type === "job") {
       var m = /^(running|held|next\s+\S+)?\s*(?:\((.*)\))?$/.exec(rest);
@@ -1161,17 +1265,18 @@
     }
     return o;
   }
-  function decideBoard(d, f) {
+  function decideBoard(d, f) {   // f: "" for the whole board, or you, attn, jobs, work for one group
     if (!d.length) { return "Nothing running"; }
-    var you = [], attn = [], jobs = [], work = [], machines = [], by = {};
+    var you = [], attn = [], jobs = [], work = [], machines = [], by = {}, held = 0;
     d.forEach(function (x) {
+      if (x.state === "grey" && (x.ref || {}).type === "job") { held++; return; }   // 1.72.1: a held job is not "on track"; it is counted under the list
       var bad = x.state === "red" || x.state === "amber";
       if (x.needs_owner) { you.push(x); } else if (bad) { attn.push(x); } else if ((x.ref || {}).type === "job") { jobs.push(x); } else { work.push(x); }
     });
     jobs.sort(function (a, b) { return (decideParts(a).when === "running" ? 0 : 1) - (decideParts(b).when === "running" ? 0 : 1); });
     work.forEach(function (x) { var m = x.machine || "Unassigned"; if (!by[m]) { by[m] = []; machines.push(m); } by[m].push(x); });
-    function attr(x) {
-      var ref = x.ref || {}, k = ref.type === "queue" ? "data-queue" : ref.type === "job" ? "data-job" : ref.type === "register" ? "data-register" : "";
+    function attr(x) {   // the same data attributes as before, so a row still opens its details; the full text is the hover title
+      var ref = x.ref || {}, k = ref.type === "queue" ? "data-queue" : ref.type === "job" ? "data-job" : ref.type === "register" ? "data-register" : ref.type === "card" ? "data-card" : "";
       return (k ? " " + k + '="' + esc(ref.id) + '"' : "") + ' title="' + esc(x.text + (x.owner && x.owner !== x.machine ? " | " + x.owner : "")) + '"';
     }
     function row(x, cls) {
@@ -1197,7 +1302,7 @@
 
     var CAP = f ? 1e9 : 6;
     function more(key, n) { return n > CAP ? '<button type="button" class="hb-more db-more" data-dbf="' + key + '" aria-pressed="false">View all ' + n + "</button>" : ""; }
-    var sJobs = head("Jobs on track", jobs.length) + (jobs.length ? '<div class="db-grid">' + jobs.slice(0, CAP).map(chip).join("") + "</div>" + more("jobs", jobs.length) : none("No job is running or scheduled."));
+    var sJobs = head("Jobs on track", jobs.length) + (jobs.length ? '<div class="db-grid">' + jobs.slice(0, CAP).map(chip).join("") + "</div>" + more("jobs", jobs.length) : none("No job is running or scheduled.")) + (held ? '<div class="muted">' + held + ' more held, not loaded. <a href="#jobs">Scheduled tasks</a> names them.</div>' : "");
     var sWork = head("Work in progress", work.length) + (machines.map(function (m) {
       return '<div class="db-m">' + esc(m) + ' <span class="muted">' + by[m].length + '</span></div><div class="db-grid wide">' + by[m].slice(0, CAP).map(function (x) { return row(x, ""); }).join("") + "</div>" + more("work", by[m].length);
     }).join("") || none("Nothing in progress."));
@@ -1215,7 +1320,7 @@
   function briefCard() {
     every(60, function () {
       api("brief").then(function (b) {
-        var needs = (b.needs_owner || []), tasks = (b.owner_tasks || []), failed = (b.failed_jobs || []), below = (b.below_bar_jobs || []);
+        var needs = (b.needs_owner || []), tasks = (b.owner_tasks || []), failed = (b.failed_jobs || []), apart = (b.failed_unreported || []), below = (b.below_bar_jobs || []);
         var sync = b.board_sync || {}, tr = b.training || {};
         function grp(title, n, rows, more) {
           var h = '<div class="hb-g"><div class="hb-h"><span>' + esc(title) + '</span><b>' + esc(n) + "</b></div>";
@@ -1224,12 +1329,14 @@
           return h + "</div>";
         }
         var needRows = needs.map(function (i) { return '<div class="hb-r" data-queue="' + esc(i.id) + '"><span class="ds-chip warn">' + esc(i.id) + '</span><span class="tx">' + esc(i.title) + "</span></div>"; })
-          .concat(tasks.map(function (r) { return '<div class="hb-r" data-register="' + esc(r.id) + '"><span class="ds-chip">' + esc(r.id) + '</span><span class="tx">' + esc(r.item) + "</span></div>"; }));
+          .concat(tasks.map(function (r) { return '<div class="hb-r" data-register="' + esc(r.id) + '"><span class="ds-chip">' + esc(r.id) + '</span><span class="tx">' + esc(r.item) + "</span></div>"; }))
+          .concat((b.owner_cards || []).map(function (c) { return '<div class="hb-r"><span class="ds-chip">' + esc(c.id) + '</span><span class="tx">' + esc(c.task) + "</span></div>"; }));   // 1.63.0: board cards whose next owner is Owner
         var brokeRows = failed.map(function (j) { return '<div class="hb-r" data-job="' + esc(j) + '">' + dot("red") + '<span class="tx">' + esc(String(j).replace("com.conuco.", "")) + '</span><span class="why">failed</span></div>'; })
+          .concat(apart.map(function (j) { return '<div class="hb-r" data-job="' + esc(j) + '">' + dot("red") + '<span class="tx">' + esc(String(j).replace("com.conuco.", "")) + '</span><span class="why">failed, no status file</span></div>'; }))
           .concat(below.map(function (j) { return '<div class="hb-r" data-job="' + esc(j.label) + '">' + dot("amber") + '<span class="tx">' + esc(j.label.replace("com.conuco.", "")) + '</span><span class="why">' + esc(j.note) + "</span></div>"; }));
-        var h = '<div class="hb">' + grp("Waiting on you", Math.max(b.needs_owner_count || 0, needs.length) + tasks.length, needRows, "#approvals") +
-          grp("Broken or below the bar", failed.length + below.length, brokeRows, "#jobs") + "</div>";
-        h += '<div class="hb-foot">' + dot(sync.partial ? "amber" : "green") + "<span>Board sync " + esc(String(sync.at || "").replace("T", " ").slice(0, 16)) + " · " + esc(Number(sync.cards || 0).toLocaleString("en-US")) + " cards</span>" +
+        var h = '<div class="hb">' + grp("Waiting on you", Math.max(b.needs_owner_count || 0, needs.length) + Math.max(b.owner_tasks_count || 0, tasks.length) + (b.owner_cards_count || 0), needRows, "#approvals") +
+          grp("Broken or below the bar", failed.length + apart.length + below.length, brokeRows, "#jobs") + "</div>";
+        h += '<div class="hb-foot">' + dot(sync.partial ? "amber" : "green") + "<span>Board sync " + esc(localTime(sync.at, true)) + " · " + esc(Number(sync.cards || 0).toLocaleString("en-US")) + " cards</span>" +
           '<span class="sep"></span><span>Last training run ' + esc(tr.run || "none") + (tr.result ? " · " + esc(tr.result) : "") + "</span></div>";
         fill("brief", h);
       }).catch(function (e) { fail("brief", e); });
@@ -1238,13 +1345,13 @@
   function approvals() {
     var m = $("#page");
     m.innerHTML = card("approvals", 12, "Approval queue") + card("decide", 12, "Decision board");
-    var decide = { f: "", sig: "", d: null };
+    var decide = { f: "", sig: "", d: null };   // 1.27.0: grouped Decision board; f is the group a count has filtered to
     function paintDecide() {
       var el = document.getElementById("decide"); if (!el || !decide.d) { return; }
       var body = $(".body", el), key = decide.f + "|" + JSON.stringify(decide.d);
-      if (key === decide.sig && $(".db-sum", el)) { return; }
+      if (key === decide.sig && $(".db-sum", el)) { return; }   // nothing changed: leave focus and hover where they are
       var had = document.activeElement && el.contains(document.activeElement) ? document.activeElement.getAttribute("data-dbf") : null;
-      body.style.minHeight = decide.f ? body.offsetHeight + "px" : "";
+      body.style.minHeight = decide.f ? body.offsetHeight + "px" : "";   // a filter must not make the page jump
       decide.sig = key; fill("decide", decideBoard(decide.d, decide.f));
       if (had) { var b = el.querySelector('[data-dbf="' + had + '"]'); if (b) { b.focus(); } }
     }
@@ -1273,8 +1380,8 @@
 
   function renderApprovals() {
     api("queue").then(function (q) {
-      var open = q.filter(function (i) { var d = i.dashboard; return i.needs_owner && !(d && d.decision !== "hold"); });
-      if (!open.length) { fill("approvals", "Nothing waiting on you."); return; }
+      var open = q.filter(function (i) { var d = i.dashboard; return i.needs_owner && !(d && d.decision !== "hold"); });  // approved or disapproved leave the list; held stay parked
+      if (!open.length) { fill("approvals", "No approval is waiting. Tasks and cards that wait on you are listed below."); return; }
       fill("approvals", open.map(function (i) {
         var d = i.dashboard;
         return '<div class="appr"><div class="h" data-queue="' + esc(i.id) + '">' + esc(i.id) + " " + esc(i.title) + '</div><div class="b">' + esc(i.body.trim().slice(0, 900)) + '</div>' +
@@ -1301,12 +1408,12 @@
       var words = $("#mw").value.trim(), reason = decision === "disapprove" ? $("#mr").value.trim() : "";
       if (!words) { $("#me").textContent = "Words are required."; return; }
       if (decision === "disapprove" && !reason) { $("#me").textContent = "A reason is required to disapprove."; return; }
-      var btn = $("#mo"); if (btn.disabled || APPROVE_BUSY[item]) return;
+      var btn = $("#mo"); if (btn.disabled || APPROVE_BUSY[item]) return;   // one submit per item (TKT-1575)
       btn.disabled = true; APPROVE_BUSY[item] = true;
       var free = function (msg) { delete APPROVE_BUSY[item]; btn.disabled = false; $("#me").textContent = msg; };
       post("/api/approve", {item: item, decision: decision, words: words, reason: reason}).then(function (r) {
         if (!r || !r.ok) { free((r && r.error) || "Not saved: unknown error"); return; }
-        var done = function () { delete APPROVE_BUSY[item]; M.classList.add("hidden"); renderApprovals(); };
+        var done = function () { delete APPROVE_BUSY[item]; M.classList.add("hidden"); renderApprovals(); };   // guard lasts until the list shows the new state
         if (r.note) { $("#me").textContent = r.note; setTimeout(done, 4000); return; }
         done();
       }, function () { free("Not saved: the dashboard did not answer. Check the queue before trying again."); });
@@ -1480,7 +1587,7 @@
     if (!t || !t.closest) { return null; }
     var hit = t.closest("[data-card],[data-dt],[data-queue],[data-job],[data-register]");
     if (!hit) { return null; }
-    var ctl = t.closest("button,a,input,textarea,select,summary,label");
+    var ctl = t.closest("button,a,input,textarea,select,summary,label");   // a real control inside an item keeps its own job
     if (ctl && ctl !== hit && hit.contains(ctl) && !ctl.hasAttribute("data-card")) { return null; }
     return hit;
   }
@@ -1489,12 +1596,12 @@
     else if (hit.hasAttribute("data-queue")) { openQueue(hit.getAttribute("data-queue")); }
     else if (hit.hasAttribute("data-job")) { openJob(hit.getAttribute("data-job")); }
     else if (hit.hasAttribute("data-register")) { openRegister(hit.getAttribute("data-register")); }
-    else { try { dtOpen(JSON.parse(hit.getAttribute("data-dt"))); } catch (e) {  } }
+    else { try { dtOpen(JSON.parse(hit.getAttribute("data-dt"))); } catch (e) { /* bad spec: ignore */ } }
   }
   document.addEventListener("click", function (ev) {
     var hit = dtTarget(ev);
     if (!hit) { return; }
-    ev.stopPropagation();
+    ev.stopPropagation();   // the item opens its details; a card link inside another item opens the card, not the item
     ev.preventDefault();
     dtActivate(hit);
   }, true);
@@ -1524,7 +1631,7 @@
 
     function color(m, i) { var k = String(m || "").toLowerCase(); return m ? series(SLOT[k] || 0) : series((i || 0) + 1); }
     function chart(k) { var c = CHART[k] || CHART.none; return "var(" + c[0] + ", " + c[1] + ")"; }
-    function isLocal(m) { var k = String(m || "").toLowerCase(); return k === "alpha" || k === "beta" || k === "gamma" || k === "script"; }
+    function isLocal(m) { var k = String(m || "").toLowerCase(); return k === "alpha" || k === "beta" || k === "gamma" || k === "script"; }   // any case
     function where(m) { return m === "unknown" ? "not named" : isLocal(m) ? "local" : "cloud"; }
     function group(m) { return m === "unknown" ? 2 : isLocal(m) ? 1 : 0; }
     function num(v) { v = +v; return isFinite(v) ? v : 0; }
@@ -1629,8 +1736,8 @@
   function widgetPage(name) {
     var m = $("#page"), g = gen;
     Promise.all([fetch("/api/widgets").then(function (r) { return r.json(); }), fetch("/api/layout/current").then(function (r) { return r.json(); })]).then(function (res) {
-      if (g !== gen) { return; }
-      var cat = (res[0].data || []), lay = res[1].ok ? res[1].data : {view: "external", pages: {}};
+      if (g !== gen) { return; }   // 1.38.2: the viewer already moved to another page
+      var cat = (res[0].data || []), lay = res[1].ok ? res[1].data : {view: "external", pages: {}};   // 1.35.0: a missing layout never shows internal widgets
       VIEW = lay.view === "external" ? "external" : "internal";
       var byId = {}; cat.forEach(function (w) { byId[w.id] = w; });
       var slots = (lay.pages && lay.pages[name]) || cat.filter(function (w) { return w.page === name; }).map(function (w) { return {widget: w.id, w: w.size && w.size.w || 6}; });
@@ -1638,7 +1745,7 @@
       if (!slots.length) { m.innerHTML = '<div class="empty"><h2>' + esc(name[0].toUpperCase() + name.slice(1)) + '</h2>Sub-dashboards for this page are built overnight on the MacBook as drop-in widgets (board/deploy/CONTRACT.md section 5).</div>'; return; }
 
       slots = orderSlots(name, slots);
-      m.innerHTML = slots.map(function (s, k) { var w = byId[s.widget], open = s.open && /^[a-z0-9-]+$/.test(s.open) ? '<a class="open" href="#' + s.open + '">Open</a>' : "";
+      m.innerHTML = slots.map(function (s, k) { var w = byId[s.widget], open = s.open && /^[a-z0-9-]+$/.test(s.open) && canGo(s.open) ? '<a class="open" href="#' + s.open + '">Open</a>' : "";
         return card("w" + k, Math.max(3, Math.min(12, s.w || 6)), s.title || w.title, (w.tag === "internal" && !s.open && !(SITE && SITE.home_widgets) ? '<span class="badge">internal</span>' : "") + open)
           .replace('<section class="card', '<section data-k="' + esc(slotKey(s)) + '" class="card').replace("<h3>", '<h3><button type="button" class="grip" draggable="true" title="Drag to move; arrow keys move it too" aria-label="Move this widget">&#8942;&#8942;</button>'); }).join("") +
         '<div class="s12 order-reset' + (savedOrder(name) ? "" : " hidden") + '"><button type="button" class="sm-more">Reset the order of this page</button></div>';
@@ -1661,12 +1768,12 @@
     var src = null;
     function save() {
       var keys = Array.prototype.map.call(m.querySelectorAll("section[data-k]"), function (c) { return c.getAttribute("data-k"); });
-      try { localStorage.setItem("conuco.order." + name, JSON.stringify(keys)); } catch (e) {  }
+      try { localStorage.setItem("conuco.order." + name, JSON.stringify(keys)); } catch (e) { /* private window: the order lasts until reload */ }
       var r = m.querySelector(".order-reset"); if (r) { r.classList.remove("hidden"); }
     }
     Array.prototype.forEach.call(m.querySelectorAll("section[data-k]"), function (c) {
       var g = c.querySelector(".grip"); if (!g) { return; }
-      g.addEventListener("dragstart", function (ev) { src = c; c.classList.add("dragging"); try { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", c.getAttribute("data-k")); ev.dataTransfer.setDragImage(c, 20, 20); } catch (e) {  } });
+      g.addEventListener("dragstart", function (ev) { src = c; c.classList.add("dragging"); try { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", c.getAttribute("data-k")); ev.dataTransfer.setDragImage(c, 20, 20); } catch (e) { /* old browser */ } });
       g.addEventListener("dragend", function () { c.classList.remove("dragging"); Array.prototype.forEach.call(m.querySelectorAll(".drop-before,.drop-after"), function (x) { x.classList.remove("drop-before", "drop-after"); }); src = null; });
       c.addEventListener("dragover", function (ev) {
         if (!src || src === c) { return; } ev.preventDefault();
@@ -1688,7 +1795,19 @@
       });
     });
     var rb = m.querySelector(".order-reset button");
-    if (rb) { rb.onclick = function () { try { localStorage.removeItem("conuco.order." + name); } catch (e) {  } go(name); }; }
+    if (rb) { rb.onclick = function () { try { localStorage.removeItem("conuco.order." + name); } catch (e) { /* nothing saved */ } go(name); }; }
+  }
+
+
+  function stampRead(slot, ok) {
+    var h3 = $("#" + slot + " h3"); if (!h3) { return; }
+    var st = h3.querySelector(".readat");
+    if (!st) { st = document.createElement("span"); st.className = "readat"; h3.appendChild(st); }
+    if (ok) {
+      var d = new Date(); st.setAttribute("data-at", String(d.getTime())); st.classList.remove("old");
+      st.textContent = "read " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      st.title = "When this page last read this widget's data from the dashboard";
+    } else { st.classList.add("old"); st.textContent = st.getAttribute("data-at") ? "not refreshed since " + new Date(+st.getAttribute("data-at")).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "not read yet"; }
   }
 
   function mountWidget(w, slot, pageName, opts) {
@@ -1705,13 +1824,15 @@
           var data = {}; pairs.forEach(function (p) { data[p[0]] = p[1]; });
           var el = $("#" + slot + " .body"); if (!el) { return; } el.classList.remove("muted"); el.className = "body w-" + w.id;
           var miss = w.data.filter(function (n) { return data[n] == null; }).concat(w.missing || []);
-          if (w.needs && miss.length && miss.length === w.data.length + (w.missing || []).length) {
+          if (w.needs && miss.length && miss.length === w.data.length + (w.missing || []).length) {   // 1.40.0: a picked widget whose source is missing
             var same = Array.prototype.some.call(document.querySelectorAll("#page .needs[data-needs]"), function (n) { return n.getAttribute("data-needs") === w.needs && !el.contains(n); });
-            var card = $("#" + slot); if (same && card) { card.style.display = "none"; card.setAttribute("data-needs-hidden", "1"); return; }
+            var card = $("#" + slot); if (same && card) { card.style.display = "none"; card.setAttribute("data-needs-hidden", "1"); return; }   // one box per missing source on a page
             el.innerHTML = '<div class="needs" data-needs="' + esc(w.needs) + '"><b>Needs ' + esc(w.needs) + '.</b><div class="muted">It starts working once that is in place. To hide it, turn it off under Settings, Widgets.</div></div>'; return;
           }
-          var shown = $("#" + slot); if (shown && shown.getAttribute("data-needs-hidden")) { shown.removeAttribute("data-needs-hidden"); shown.style.display = ""; }
+          stampRead(slot, miss.length < w.data.length || !w.data.length);   // 1.65.0: every widget says when its data was last read
+          var shown = $("#" + slot); if (shown && shown.getAttribute("data-needs-hidden")) { shown.removeAttribute("data-needs-hidden"); shown.style.display = ""; }   // its source arrived (only a card the needs box hid; the setup guide hides others)
           try { ConucoWidgets.reg[w.id].render(el, data, ctx(pageName, opts)); } catch (e) { el.innerHTML = w.needs ? '<div class="needs"><b>This widget needs ' + esc(w.needs) + '.</b></div>' : '<span class="muted">widget error</span>'; }
+          dropDeadLinks(el);   // 1.65.0: after the widget has drawn, no link to a page this site does not have
         }).catch(function (e) { fail(slot, e); });
       });
     }).catch(function () { fail(slot, "widget missing"); });
@@ -1723,22 +1844,33 @@
       var b = r[0] || {}, d = r[1] || [], rel = r[2] || {};
       var jobs = d.filter(function (x) { return x.ref && x.ref.type === "job"; });
       var n = { red: 0, amber: 0, green: 0, grey: 0 }; jobs.forEach(function (j) { n[j.state] = (n[j.state] || 0) + 1; });
-      var needs = (b.needs_owner_count || 0) + (b.owner_tasks || []).length;
+      var needs = (b.needs_owner_count || 0) + Math.max(b.owner_tasks_count || 0, (b.owner_tasks || []).length) + (b.owner_cards_count || 0);
       var sync = b.board_sync || {}, tr = b.training || {};
-      var trState = !tr.result ? "grey" : /pass/i.test(tr.result) && !/partial|fail/i.test(tr.result) ? "green" : "amber";
-      var worst = n.red ? "red" : (n.amber || (sync.partial) || trState === "amber") ? "amber" : "green";
+
+
+      var trAge = tr.run && /^\d{4}-\d{2}-\d{2}/.test(String(tr.run)) ? (Date.now() - new Date(String(tr.run).slice(0, 10) + "T12:00:00").getTime()) / 3600000 : 0;
+      var trOld = trAge > 36;
+      var trState = !tr.result || trOld ? "grey" : /pass/i.test(tr.result) && !/partial|fail/i.test(tr.result) ? "green" : "amber";
+
+
+      var nFail = (b.failed_jobs || []).length, nBelow = (b.below_bar_jobs || []).length;
+
+      var filed = b.failed_from === "status files", apart = (b.failed_unreported || []).length;
+      n.red = filed ? nFail : Math.max(n.red, nFail); n.amber = Math.max(n.amber, nBelow);
+      var worst = n.red || apart ? "red" : (n.amber || (sync.partial) || trState === "amber") ? "amber" : "green";
       var label = { red: "Needs attention", amber: "Running with warnings", green: "All systems normal" }[worst];
       var cls = { red: "crit", amber: "warn", green: "ok", grey: "" };
       function num(v) { return /^\d{4,}$/.test(v) ? Number(v).toLocaleString("en-US") : v; }
       function tile(state, title, big, sub, href) { big = num(big); return '<a class="ds-kpi ' + (state === "red" ? "crit" : state === "amber" ? "warn" : "") + '" href="' + (href || "#health-summary") + '"><span class="k-l">' + esc(title) + '</span><span class="k-v' + (String(big).length > 7 ? " sm" : "") + '">' + esc(big) + '</span><span class="k-n">' + esc(sub) + "</span></a>"; }
-      var h = '<div class="envhead"><span class="ds-chip ' + cls[worst] + '">' + dot(worst) + esc(label) + '</span><span class="muted">' + esc(jobs.length) + " jobs watched</span></div>" +
+      var h = '<div class="envhead"><span class="ds-chip ' + cls[worst] + '">' + dot(worst) + esc(label) + '</span><span class="muted">' + esc(b.jobs_total || jobs.length) + " jobs watched</span></div>" +
         '<div class="ds-kpis envkpis">' +
         tile(needs ? "amber" : "green", "Waiting on you", String(needs), needs ? "approvals and tasks" : "nothing waiting", "#approvals") +
-        tile(n.red ? "red" : "green", "Failed jobs", String(n.red), n.red ? "open Jobs for detail" : "none", "#jobs") +
-        tile(n.amber ? "amber" : "green", "Below the bar", String(n.amber), n.amber ? "ran, not clean" : "none", "#jobs") +
-        tile("green", "Running or scheduled", String(n.green), (n.grey ? n.grey + " held by freeze" : "none held"), "#jobs") +
-        tile(sync.partial ? "amber" : "green", "Board sync", String(sync.cards || 0), "cards · " + String(sync.at || "").replace("T", " ").slice(11, 16), "#backlog") +
-        tile(trState, "Training", String(tr.result || "None"), String(tr.run || "no run yet"), "#health-summary") +
+
+        (filed ? tile(nFail || apart ? "red" : "green", "Failed jobs", String(nFail), apart ? "and " + apart + " with no status file" : "from the jobs' own status files", "#jobs") : jobs.length ? tile(n.red ? "red" : "green", "Failed jobs", String(n.red), n.red ? "open Jobs for detail" : "none", "#jobs") : tile("grey", "Failed jobs", "n/a", "jobs are not visible from this site", "#jobs")) +
+        (jobs.length ? tile(n.amber ? "amber" : "green", "Below the bar", String(n.amber), n.amber ? "ran, not clean" : "none", "#jobs") : tile("grey", "Below the bar", "n/a", "jobs are not visible from this site", "#jobs")) +
+        tile("green", "Running or scheduled", String(n.green), (n.grey ? n.grey + " more held" : "none held"), "#jobs") +
+        tile(sync.partial ? "amber" : "green", "Board sync", String(sync.cards || 0), "cards · " + localTime(sync.at), "#backlog") +
+        tile(trState, "Training", trOld ? "No recent run" : String(tr.result || "None"), trOld ? "last " + String(tr.run).slice(0, 10) + ": " + String(tr.result || "") : String(tr.run || "no run yet"), "#health-summary") +
         tile("green", "Release", String(rel.dashboard || "-"), String(rel.name || ""), "#health-summary") + "</div>";
       var bad = jobs.filter(function (j) { return j.state === "red" || j.state === "amber"; });
 
@@ -1756,7 +1888,25 @@
 
   var MENU = {menu: [{id: "home", label: "Home", tabs: [{id: "home", label: "Home"}]}], old_pages: {}, roles: {}};
   var VIEWAS = "owner";
-  try { VIEWAS = localStorage.getItem("conuco.viewas") || "owner"; } catch (e) { VIEWAS = "owner"; }
+
+
+  try { localStorage.removeItem("conuco.viewas"); VIEWAS = sessionStorage.getItem("conuco.viewas") || "owner"; } catch (e) { VIEWAS = "owner"; }
+
+
+
+  function canGo(p) {
+    if (visibleTabs().indexOf(p) >= 0) { return true; }
+    if ((MENU.menu || []).some(function (g) { return g.id === p; })) { return true; }
+    return !!(MENU.old_pages && Object.prototype.hasOwnProperty.call(MENU.old_pages, p) && visibleTabs().indexOf(MENU.old_pages[p]) >= 0);
+  }
+  function dropDeadLinks(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('a[href^="#"]'), function (lk) { var t = lk.getAttribute("href").slice(1); if (/^[a-z0-9-]+$/.test(t) && !canGo(t)) { lk.removeAttribute("href"); } });
+  }
+
+  document.addEventListener("click", function (ev) {
+    var lk = ev.target && ev.target.closest ? ev.target.closest('#page a[href^="#"]') : null; if (!lk) { return; }
+    var t = lk.getAttribute("href").slice(1); if (/^[a-z0-9-]+$/.test(t) && !canGo(t)) { ev.preventDefault(); lk.removeAttribute("href"); }
+  }, true);
   function visibleTabs() {
     var r = MENU.roles && MENU.roles[VIEWAS], ok = r ? r.tabs : null, out = [];
     (MENU.menu || []).forEach(function (g) { g.tabs.forEach(function (t) { if (!ok || ok.indexOf(t.id) >= 0) { out.push(t.id); } }); });
@@ -1787,16 +1937,35 @@
       (g && g.note ? '<span class="subnote">' + esc(g.note) + "</span>" : "") : "";
     sub.classList.toggle("hidden", tabs.length <= 1);
     Array.prototype.forEach.call(sub.querySelectorAll("button"), function (b) { b.onclick = function () { go(b.getAttribute("data-tab")); }; });
+    var on = $("button.on", sub); if (on && sub.scrollWidth > sub.clientWidth) { sub.scrollLeft = on.offsetLeft - 16; }   // 1.71.8: on a phone the row scrolls sideways; the open tab stays in view
   }
   var EXTRA = {farm: function (m) { m.insertAdjacentHTML("beforeend", card("lanes", 12, "Lane scores", '<span class="badge">provisional</span>')); lanesCard(); },
 
     infra: function (m) { m.insertAdjacentHTML("beforeend", card("shares", 12, "NAS shares")); every(30, shareTile); }};
-  var watched = false;
+  var watched = false, baseTitle = "";
+
+
+  function noPage(p) {
+    var bar = $("#nopage"), want = String(p || "home").replace(/[^a-z0-9_-]/gi, "").slice(0, 40), miss = want && !canGo(want);
+    if (!bar) { return; }
+    bar.classList.toggle("hidden", !miss);
+    bar.textContent = miss ? 'This site and view have no "' + want + '" page, so you are on ' + (page === "home" ? "Home" : "the first page you can open") + "." + (SITE && SITE.role === "prod" ? " Settings, roles, updates and sites are on the Admin site." : "") : "";
+  }
+
+  function nameTab() {
+    var g = groupOf(page), t = g ? g.tabs.filter(function (x) { return x.id === page; })[0] : null;
+    var name = t ? (t.label === g.label ? t.label : g.label + ": " + t.label) : "Home", h = $("#ptitle");
+    baseTitle = baseTitle || document.title; document.title = name + " | " + baseTitle;
+    if (h) { h.textContent = name; }
+  }
   function go(p) {
     if (!watched && $("#page")) { watched = true; watchLinks($("#page")); }
     timers.forEach(clearInterval); timers = []; gen += 1;
-    page = resolveTab(p); location.hash = page;
-    paintMenu();
+    page = resolveTab(p); noPage(p);
+    if ((location.hash || "").slice(1) !== page) {   // the address itself named this page (#health, #settings): correct it in place, so Back does not stop on it
+      if (location.hash === "#" + p && history.replaceState) { history.replaceState(null, "", "#" + page); } else { location.hash = page; }
+    }
+    paintMenu(); nameTab();
     timers.push(setInterval(freezeBanner, 60000)); timers.push(setInterval(hardware, 30000)); hardware();
 
     if (page === "home" && !(SITE && SITE.home_widgets)) { home(); } else if (page === "approvals") { approvals(); } else { widgetPage(page); }
@@ -1807,21 +1976,46 @@
 
   window.addEventListener("hashchange", function () {
     var h = (location.hash || "#home").slice(1) || "home";
-    if (resolveTab(h) !== page) { go(h); }
+    if (resolveTab(h) !== page || !canGo(h)) { go(h); }
   });
   function menuSetup() {
     return api("menu").then(function (mm) {
       MENU = mm;
+
+      Array.prototype.forEach.call(document.querySelectorAll("nav button"), function (b) {
+        var grp = (mm.menu || []).filter(function (x) { return x.id === b.getAttribute("data-group"); })[0];
+        if (grp && grp.label) { b.textContent = grp.label; }
+      });
       var sel = $("#viewas");
       if (sel) {
         sel.innerHTML = Object.keys(mm.roles || {}).map(function (k) { var r = mm.roles[k]; return '<option value="' + esc(k) + '"' + (k === VIEWAS ? " selected" : "") + ">" + esc(r.label) + (r.product !== "core" ? " (" + esc(r.product) + ")" : "") + "</option>"; }).join("");
         if (!mm.roles || !mm.roles[VIEWAS]) { VIEWAS = mm.roles && !mm.roles.owner && Object.keys(mm.roles)[0] || "owner"; sel.value = VIEWAS; }
-        var vlab = sel.closest ? sel.closest("label") : null;
+        var vlab = sel.closest ? sel.closest("label") : null;   // 1.40.0: one role (the adopter's admin) needs no preview picker
         if (vlab) { vlab.classList.toggle("hidden", Object.keys(mm.roles || {}).length < 2); }
-        sel.onchange = function () { VIEWAS = sel.value; try { localStorage.setItem("conuco.viewas", VIEWAS); } catch (e) {  } go(page); };
+
+
+        var showPreview = function () {
+          var bar = document.getElementById("previewbar");
+          if (VIEWAS !== "owner" && mm.roles && mm.roles.owner && !mm.roles[VIEWAS]) { VIEWAS = "owner"; sel.value = "owner"; }
+          var on = VIEWAS !== "owner" && mm.roles && mm.roles.owner && mm.roles[VIEWAS];
+          if (!on) { if (bar) { bar.remove(); } return; }
+          if (!bar) {
+            bar = document.createElement("div"); bar.id = "previewbar"; bar.setAttribute("role", "status");
+            bar.style.cssText = "background:#7a4b00;color:#fff;padding:6px 14px;font-size:13px;display:flex;gap:12px;align-items:center;flex-wrap:wrap";
+            var hdr = document.querySelector("header"); (hdr && hdr.parentNode ? hdr.parentNode : document.body).insertBefore(bar, hdr ? hdr.nextSibling : document.body.firstChild);
+          }
+          bar.textContent = "";
+          var t = document.createElement("span"); t.textContent = "Previewing as " + mm.roles[VIEWAS].label + ": this shows only what that role sees, not the full dashboard.";
+          var back = document.createElement("button"); back.type = "button"; back.textContent = "Back to Owner"; back.style.cssText = "padding:2px 10px;cursor:pointer";
+          back.addEventListener("click", function () { sel.value = "owner"; sel.onchange(); });
+          bar.appendChild(t); bar.appendChild(back);
+        };
+        sel.onchange = function () { VIEWAS = sel.value; try { sessionStorage.setItem("conuco.viewas", VIEWAS); } catch (e) { /* preview only */ } Object.keys(heavy).forEach(function (k) { if (!HEAVY_FEEDS[k]) { delete heavy[k]; } }); showPreview(); guideButton(); go(page); };
+        showPreview();
       }
-    }).catch(function () {  });
+    }).catch(function () { /* older server: Home only */ });
   }
+  if ($("#guidebtn")) { $("#guidebtn").onclick = function () { guideSet("0"); if (page === "home" && guideAt && document.getElementById(guideAt)) { guideShow(guideAt); return; } guideGo = true; if (page === "home") { go("home"); } else { location.hash = "#home"; } }; }
   $("#treebtn").onclick = function () { showLoader(false); };
   setInterval(function () { $("#clock").textContent = new Date().toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"}); }, 1000);
 
@@ -1830,16 +2024,22 @@
   function siteSetup() {
     return api("site").then(function (s) {
       SITE = s;
-      if (s.home_widgets) { window.CONUCO_EDITION = "tester"; }
+      if (s.home_widgets) { window.CONUCO_EDITION = "tester"; }   // 1.40.0: widgets word their notes for the adopter
       var b = s.brand || {};
       if (b.name) { $("#bmname").textContent = b.name; }
       if (b.sub) { $("#bmsub").textContent = b.sub; }
-      if (b.name && b.name !== "CONUCO") {
+      if (b.name && b.name !== "CONUCO") {   // 1.35.0: a customer brand names the load screen too
         Array.prototype.forEach.call(document.querySelectorAll(".loader-text .brand"), function (el) { el.textContent = b.name; });
         Array.prototype.forEach.call(document.querySelectorAll(".loader-text .tag"), function (el) { el.textContent = b.sub || ""; });
       }
       document.title = (b.title || "Conuco v1") + (s.role === "prod" ? "" : " | " + s.label);
-      if (s.home_widgets && $("#treebtn")) { $("#treebtn").classList.add("hidden"); }
+      if (s.home_widgets && $("#treebtn")) { $("#treebtn").classList.add("hidden"); }   // 1.40.0: the adopter edition has no Conuco tree
+
+      var hide = Array.isArray(s.hide) ? s.hide : [];
+      if (hide.indexOf("tree") >= 0 && $("#treebtn")) { $("#treebtn").classList.add("hidden"); }
+      if ($("#sitesw")) { $("#sitesw").classList.toggle("hidden", hide.indexOf("sites") >= 0); }
+      var vaLab = document.querySelector("label.viewas");
+      if (vaLab && hide.indexOf("roles") >= 0) { vaLab.style.display = "none"; }
       if (/^#[0-9A-Fa-f]{6}$/.test(s.color || "")) { document.documentElement.style.setProperty("--site", s.color); }
       document.body.classList.add("site-" + String(s.role).replace(/[^a-z]/g, ""));
       var local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
@@ -1854,12 +2054,13 @@
       var ban = $("#sitebanner");
       if (s.banner) { ban.textContent = s.banner; ban.classList.remove("hidden"); } else { ban.classList.add("hidden"); }
 
-    }).catch(function () {  });
+    }).catch(function () { /* no site data (older server): every page stays */ });
   }
   freezeBanner(); version();
 
 
-  siteSetup().then(function () { hardware(); }).then(menuSetup).then(function () { go(page); showLoader(true); });
+  var treeSkip = treeSeen(); if (treeSkip) { $("#loader").classList.add("hidden"); }
+  siteSetup().then(function () { hardware(); }).then(menuSetup).then(function () { guideButton(); go(page); if (!treeSkip) { showLoader(true); } });
   appShell();
 })();
 
@@ -1871,6 +2072,6 @@ function appShell() {
     var h = location.hostname;
     if (!("serviceWorker" in navigator) || !window.isSecureContext || location.protocol !== "https:" ||
         h === "127.0.0.1" || h === "localhost") { return; }
-    navigator.serviceWorker.register("/sw.js", {scope: "/"}).catch(function () {  });
-  } catch (e) {  }
+    navigator.serviceWorker.register("/sw.js", {scope: "/"}).catch(function () { /* no app install; the page still works */ });
+  } catch (e) { /* older browsers: the page still works */ }
 }

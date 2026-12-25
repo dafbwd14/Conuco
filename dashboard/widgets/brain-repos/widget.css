@@ -24,6 +24,6 @@
 }
 @media (max-width: 600px) {
   .w-brain-repos .rp-scroll { overflow-x: visible; }
-  .w-brain-repos .w-table tr:first-child { display: none; }
+  .w-brain-repos .w-table tr:first-child { display: none; }   /* header row: the stacked rows show name and fit; the rest is one tap away */
   .w-brain-repos .w-table td:nth-child(n+2):nth-child(-n+7) { display: none; }
 }

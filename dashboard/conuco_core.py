@@ -17,6 +17,7 @@ pass
 
 
 
+
 import argparse
 import copy
 import datetime
@@ -24,6 +25,7 @@ import ipaddress
 import json
 import os
 import re
+import urllib.parse
 import secrets
 import sys
 
@@ -34,38 +36,96 @@ CORE_VERSION = "1.0.0"
 
 
 MENU = [
-    {"id": "home", "label": "Home", "note": "What needs Owner, what is running, what is broken.",
-     "tabs": [{"id": "home", "label": "Home"}]},
+    {
+        "id": "home",
+        "label": "Home",
+        "note": "What needs Owner, what is running, what is broken.",
+        "tabs": [{"id": "home", "label": "Home"}],
+    },
 
 
 
-    {"id": "workbench", "label": "Workbench", "note": "Summary first: approvals, lanes, the lessons queue and the upscaler at a glance.",
-     "tabs": [{"id": "workbench-summary", "label": "Summary"}, {"id": "approvals", "label": "Approval queue"},
-              {"id": "backlog", "label": "Backlog"}, {"id": "active", "label": "Active"},
-              {"id": "done", "label": "Done"}, {"id": "lessons-queue", "label": "Lessons queue"}, {"id": "handoffs", "label": "Upscaler"}, {"id": "console", "label": "Console"}]},
-    {"id": "health", "label": "Health", "note": "Scheduled tasks, bots, runs, usage, infra and deployments.",
-     "tabs": [{"id": "health-summary", "label": "Summary"}, {"id": "jobs", "label": "Scheduled tasks"}, {"id": "farm", "label": "Bots and heartbeats"},
-              {"id": "status", "label": "Runs and usage"}, {"id": "infra", "label": "Infra"},
-              {"id": "releases", "label": "Deployments"}]},
-    {"id": "library", "label": "Library", "note": "Lessons, docs, research, release notes and the runbook.",
-     "tabs": [{"id": "library-summary", "label": "Summary"}, {"id": "lessons", "label": "Lessons"}, {"id": "brain", "label": "Docs and brain"},
-              {"id": "research", "label": "Research"}, {"id": "notes", "label": "Release notes"},
-              {"id": "runbook", "label": "Runbook"}]},
-    {"id": "settings", "label": "Settings", "note": "Users and roles, guardrails, integrations, branding, intake.",
-     "tabs": [{"id": "roles", "label": "Users and roles"}, {"id": "guardrails", "label": "Guardrails"},
-              {"id": "onboarding", "label": "Integrations and keys"}, {"id": "bridge", "label": "AI bridge"},
-              {"id": "branding", "label": "Branding"}, {"id": "killswitch", "label": "Kill switch"},
-              {"id": "setup", "label": "Edit intake"}, {"id": "intake", "label": "Customer intake"},
-              {"id": "friends", "label": "Friends onboarding"}, {"id": "sites", "label": "Sites"},
-              {"id": "updates", "label": "Updates"}, {"id": "phone", "label": "Phone app"},
-              {"id": "accounts", "label": "Sign-in accounts"}, {"id": "bugreport", "label": "Report a bug"}]},
+    {
+        "id": "workbench",
+        "label": "Workbench",
+        "note": "Summary first: approvals, lanes, the lessons queue and the chat.",
+        "tabs": [
+            {"id": "workbench-summary", "label": "Summary"},
+            {"id": "approvals", "label": "Approval queue"},
+            {"id": "backlog", "label": "Backlog"},
+            {"id": "active", "label": "Active"},
+            {"id": "done", "label": "Done"},
+            {"id": "lessons-queue", "label": "Lessons queue"},
+            {"id": "handoffs", "label": "Chat"},
+            {"id": "console", "label": "Console"},
+        ],
+    },
+    {
+        "id": "health",
+        "label": "Health",
+        "note": "Scheduled tasks, bots, runs, usage, infra and deployments.",
+        "tabs": [
+            {"id": "health-summary", "label": "Summary"},
+            {"id": "jobs", "label": "Scheduled tasks"},
+            {"id": "farm", "label": "Bots and heartbeats"},
+            {"id": "status", "label": "Runs and usage"},
+            {"id": "infra", "label": "Infra"},
+            {"id": "releases", "label": "Deployments"},
+        ],
+    },
+    {
+        "id": "library",
+        "label": "Library",
+        "note": "Lessons, docs, research, release notes and the runbook.",
+        "tabs": [
+            {"id": "library-summary", "label": "Summary"},
+            {"id": "lessons", "label": "Lessons"},
+            {"id": "brain", "label": "Docs and brain"},
+            {"id": "research", "label": "Research"},
+            {"id": "notes", "label": "Release notes"},
+            {"id": "runbook", "label": "Runbook"},
+        ],
+    },
+    {
+        "id": "settings",
+        "label": "Settings",
+        "note": "Users and roles, guardrails, integrations, branding, intake.",
+        "tabs": [
+            {"id": "roles", "label": "Users and roles"},
+            {"id": "guardrails", "label": "Guardrails"},
+            {"id": "onboarding", "label": "Integrations and keys"},
+            {"id": "bridge", "label": "AI bridge"},
+            {"id": "branding", "label": "Branding"},
+            {"id": "killswitch", "label": "Kill switch"},
+            {"id": "setup", "label": "Edit intake"},
+            {"id": "intake", "label": "Customer intake"},
+            {"id": "friends", "label": "Friends onboarding"},
+            {"id": "sites", "label": "Sites"},
+            {"id": "updates", "label": "Updates"},
+            {"id": "phone", "label": "Phone app"},
+            {"id": "accounts", "label": "Sign-in accounts"},
+            {"id": "bugreport", "label": "Report a bug"},
+        ],
+    },
 ]
 
 
-OLD_PAGES = {"ops": "approvals", "status": "status", "handoffs": "handoffs", "lessons": "lessons",
-             "research": "research", "brain": "brain", "console": "console", "farm": "farm", "sites": "sites",
-             "setup": "setup", "bridge": "bridge", "onboarding": "onboarding", "infra": "infra",
-             "releases": "releases"}
+OLD_PAGES = {
+    "ops": "approvals",
+    "status": "status",
+    "handoffs": "handoffs",
+    "lessons": "lessons",
+    "research": "research",
+    "brain": "brain",
+    "console": "console",
+    "farm": "farm",
+    "sites": "sites",
+    "setup": "setup",
+    "bridge": "bridge",
+    "onboarding": "onboarding",
+    "infra": "infra",
+    "releases": "releases",
+}
 
 
 
@@ -75,34 +135,86 @@ ADOPTER_MENU = [
 
 
 
-    {"id": "home", "label": "Home", "note": "What needs you, what is running, what is broken.",
-     "tabs": [{"id": "home", "label": "Home"}]},
-    {"id": "workbench", "label": "Workbench", "note": "Summary first: approvals, your work board, runs, lessons, the upscaler and the console.",
-     "tabs": [{"id": "workbench-summary", "label": "Summary"}, {"id": "approve", "label": "Approval queue"},
-              {"id": "backlog", "label": "Backlog"}, {"id": "active", "label": "Active"}, {"id": "done", "label": "Done"},
-              {"id": "runs", "label": "Runs"}, {"id": "lessons-queue", "label": "Lessons queue"},
-              {"id": "upscaler", "label": "Upscaler"}, {"id": "console", "label": "Console"}]},
-    {"id": "health", "label": "Health", "note": "Every add-on, bots and heartbeats, runs and usage, this machine and what happened.",
-     "tabs": [{"id": "health-summary", "label": "Summary"}, {"id": "addons", "label": "Models, agents and connectors"},
-              {"id": "farm", "label": "Bots and heartbeats"}, {"id": "jobs", "label": "Scheduled tasks"},
-              {"id": "status", "label": "Runs and usage"}, {"id": "machine", "label": "This machine"},
-              {"id": "infra", "label": "Infra"}, {"id": "releases", "label": "Deployments"}, {"id": "activity", "label": "Activity log"}]},
-    {"id": "library", "label": "Library", "note": "Lessons, docs and brain, research, release notes, the runbook and how it works.",
-     "tabs": [{"id": "library-summary", "label": "Summary"}, {"id": "lessons", "label": "Lessons"},
-              {"id": "brain", "label": "Docs and brain"}, {"id": "research", "label": "Research"},
-              {"id": "notes", "label": "Release notes"}, {"id": "runbook", "label": "Runbook"},
-              {"id": "help", "label": "How it works"}]},
-    {"id": "settings", "label": "Settings", "note": "Widgets, sign-in, models, agents, connectors, schedules, guardrails and the rest.",
-     "tabs": [{"id": "settings-summary", "label": "Summary"}, {"id": "widgets", "label": "Widgets"},
-              {"id": "account", "label": "Users and sign-in"}, {"id": "roles", "label": "Users and roles"},
-              {"id": "models", "label": "Models"}, {"id": "agents", "label": "Agents"}, {"id": "connectors", "label": "Connectors"},
-              {"id": "schedules", "label": "Schedules"}, {"id": "guardrails", "label": "Guardrails"},
-              {"id": "killswitch", "label": "Kill switch"}, {"id": "onboarding", "label": "Integrations and keys"},
-              {"id": "bridge", "label": "AI bridge"}, {"id": "branding", "label": "Branding"},
-              {"id": "intake", "label": "Customer intake"}, {"id": "friends", "label": "Friends onboarding"},
-              {"id": "sites", "label": "Sites"}, {"id": "updates", "label": "Updates"}, {"id": "phone", "label": "Phone app"},
-              {"id": "accounts", "label": "Sign-in accounts"}, {"id": "backups", "label": "Backups and updates"},
-              {"id": "bugreport", "label": "Report a bug"}]},
+    {
+        "id": "home",
+        "label": "Home",
+        "note": "What needs you, what is running, what is broken.",
+        "tabs": [{"id": "home", "label": "Home"}],
+    },
+    {
+        "id": "workbench",
+        "label": "Workbench",
+        "note": "Summary first: approvals, your work board, runs, lessons, the upscaler and the console.",
+        "tabs": [
+            {"id": "workbench-summary", "label": "Summary"},
+            {"id": "approve", "label": "Approval queue"},
+            {"id": "backlog", "label": "Backlog"},
+            {"id": "active", "label": "Active"},
+            {"id": "done", "label": "Done"},
+            {"id": "runs", "label": "Runs"},
+            {"id": "lessons-queue", "label": "Lessons queue"},
+            {"id": "upscaler", "label": "Upscaler"},
+            {"id": "console", "label": "Console"},
+        ],
+    },
+    {
+        "id": "health",
+        "label": "Health",
+        "note": "Every add-on, bots and heartbeats, runs and usage, this machine and what happened.",
+        "tabs": [
+            {"id": "health-summary", "label": "Summary"},
+            {"id": "addons", "label": "Models, agents and connectors"},
+            {"id": "farm", "label": "Bots and heartbeats"},
+            {"id": "jobs", "label": "Scheduled tasks"},
+            {"id": "status", "label": "Runs and usage"},
+            {"id": "machine", "label": "This machine"},
+            {"id": "infra", "label": "Infra"},
+            {"id": "releases", "label": "Deployments"},
+            {"id": "activity", "label": "Activity log"},
+        ],
+    },
+    {
+        "id": "library",
+        "label": "Library",
+        "note": "Lessons, docs and brain, research, release notes, the runbook and how it works.",
+        "tabs": [
+            {"id": "library-summary", "label": "Summary"},
+            {"id": "lessons", "label": "Lessons"},
+            {"id": "brain", "label": "Docs and brain"},
+            {"id": "research", "label": "Research"},
+            {"id": "notes", "label": "Release notes"},
+            {"id": "runbook", "label": "Runbook"},
+            {"id": "help", "label": "How it works"},
+        ],
+    },
+    {
+        "id": "settings",
+        "label": "Settings",
+        "note": "Widgets, sign-in, models, agents, connectors, schedules, guardrails and the rest.",
+        "tabs": [
+            {"id": "settings-summary", "label": "Summary"},
+            {"id": "widgets", "label": "Widgets"},
+            {"id": "account", "label": "Users and sign-in"},
+            {"id": "roles", "label": "Users and roles"},
+            {"id": "models", "label": "Models"},
+            {"id": "agents", "label": "Agents"},
+            {"id": "connectors", "label": "Connectors"},
+            {"id": "schedules", "label": "Schedules"},
+            {"id": "guardrails", "label": "Guardrails"},
+            {"id": "killswitch", "label": "Kill switch"},
+            {"id": "onboarding", "label": "Integrations and keys"},
+            {"id": "bridge", "label": "AI bridge"},
+            {"id": "branding", "label": "Branding"},
+            {"id": "intake", "label": "Customer intake"},
+            {"id": "friends", "label": "Friends onboarding"},
+            {"id": "sites", "label": "Sites"},
+            {"id": "updates", "label": "Updates"},
+            {"id": "phone", "label": "Phone app"},
+            {"id": "accounts", "label": "Sign-in accounts"},
+            {"id": "backups", "label": "Backups and updates"},
+            {"id": "bugreport", "label": "Report a bug"},
+        ],
+    },
 ]
 
 
@@ -121,7 +233,7 @@ def menu_for(tabs, menu=None):
     pass
     allowed = set(tabs)
     out = []
-    for g in (menu or MENU):
+    for g in menu or MENU:
         keep = [dict(t) for t in g["tabs"] if t["id"] in allowed]
         if keep:
             out.append({"id": g["id"], "label": g["label"], "note": g["note"], "tabs": keep})
@@ -133,47 +245,112 @@ def menu_for(tabs, menu=None):
 
 
 OWNER_ONLY_TABS = {"releases", "sites", "updates"}
-ADMIN_TABS = {"accounts", "roles", "guardrails", "onboarding", "bridge", "branding", "killswitch", "setup", "infra", "jobs", "phone"}
+ADMIN_TABS = {
+    "accounts",
+    "roles",
+    "guardrails",
+    "onboarding",
+    "bridge",
+    "branding",
+    "killswitch",
+    "setup",
+    "infra",
+    "jobs",
+    "phone",
+}
 
 ROLES = {
-    "owner": {"label": "Owner", "product": "core", "scope": "everything",
-              "tabs": all_tabs(),
-              "can": ["administer releases", "dev, pre-prod and prod pipeline", "tune scoring models", "edit guardrails",
-                      "manage users and roles", "edit intake"]},
-    "sysadmin": {"label": "System admin", "product": "core", "scope": "one per instance, same on every product",
-                 "tabs": [t for t in all_tabs() if t not in OWNER_ONLY_TABS and t not in ("intake", "friends")],
-                 "can": ["back-end and web-front infrastructure", "compliance", "guardrails (at or above the floor)",
-                         "users"],
-                 "cannot": ["release pipeline"]},
+    "owner": {
+        "label": "Owner",
+        "product": "core",
+        "scope": "everything",
+        "tabs": all_tabs(),
+        "can": [
+            "administer releases",
+            "dev, pre-prod and prod pipeline",
+            "tune scoring models",
+            "edit guardrails",
+            "manage users and roles",
+            "edit intake",
+        ],
+    },
+    "sysadmin": {
+        "label": "System admin",
+        "product": "core",
+        "scope": "one per instance, same on every product",
+        "tabs": [t for t in all_tabs() if t not in OWNER_ONLY_TABS and t not in ("intake", "friends")],
+        "can": ["back-end and web-front infrastructure", "compliance", "guardrails (at or above the floor)", "users"],
+        "cannot": ["release pipeline"],
+    },
 
-    "course_admin": {"label": "Course admin", "product": "academy", "scope": "the whole academy",
-                     "tabs": ["home", "lessons", "brain", "notes", "runbook"],
-                     "can": ["enrollment", "roles", "schedules", "content"]},
-    "senior_instructor": {"label": "Senior instructor", "product": "academy", "scope": "all classes",
-                          "tabs": ["home", "lessons", "brain", "notes"],
-                          "can": ["all classes", "approve content"]},
-    "instructor": {"label": "Instructor", "product": "academy", "scope": "assigned classes",
-                   "tabs": ["home", "lessons", "brain"],
-                   "can": ["assigned classes", "grade", "reset labs"]},
-    "student": {"label": "Student", "product": "academy", "scope": "self only", "tabs": ["home", "lessons"],
-                "can": ["own courses", "own labs", "own grades"]},
+    "course_admin": {
+        "label": "Course admin",
+        "product": "academy",
+        "scope": "the whole academy",
+        "tabs": ["home", "lessons", "brain", "notes", "runbook"],
+        "can": ["enrollment", "roles", "schedules", "content"],
+    },
+    "senior_instructor": {
+        "label": "Senior instructor",
+        "product": "academy",
+        "scope": "all classes",
+        "tabs": ["home", "lessons", "brain", "notes"],
+        "can": ["all classes", "approve content"],
+    },
+    "instructor": {
+        "label": "Instructor",
+        "product": "academy",
+        "scope": "assigned classes",
+        "tabs": ["home", "lessons", "brain"],
+        "can": ["assigned classes", "grade", "reset labs"],
+    },
+    "student": {
+        "label": "Student",
+        "product": "academy",
+        "scope": "self only",
+        "tabs": ["home", "lessons"],
+        "can": ["own courses", "own labs", "own grades"],
+    },
 
 
 
-    "commander": {"label": "Command view (Commander, First Sergeant, SEL)", "product": "academy",
-                  "scope": "one command view at the unit's level, shared by the commander, first sergeant and SEL",
-                  "tabs": ["home"], "can": ["command view"]},
+    "commander": {
+        "label": "Command view (Commander, First Sergeant, SEL)",
+        "product": "academy",
+        "scope": "one command view at the unit's level, shared by the commander, first sergeant and SEL",
+        "tabs": ["home"],
+        "can": ["command view"],
+    },
 
-    "underwriter": {"label": "Underwriter", "product": "mca", "scope": "own deal queue", "tabs": ["home", "backlog", "active", "done"],
-                    "can": ["own deal queue", "run score", "recommend"]},
-    "supervisor": {"label": "Supervisor", "product": "mca", "scope": "all deals",
-                   "tabs": ["home", "approvals", "backlog", "active", "done"],
-                   "can": ["all deals", "reassign", "sign off", "team stats", "outcome trends"]},
+    "underwriter": {
+        "label": "Underwriter",
+        "product": "mca",
+        "scope": "own deal queue",
+        "tabs": ["home", "backlog", "active", "done"],
+        "can": ["own deal queue", "run score", "recommend"],
+    },
+    "supervisor": {
+        "label": "Supervisor",
+        "product": "mca",
+        "scope": "all deals",
+        "tabs": ["home", "approvals", "backlog", "active", "done"],
+        "can": ["all deals", "reassign", "sign off", "team stats", "outcome trends"],
+    },
 
-    "pos_owner": {"label": "Owner (stores)", "product": "pos", "scope": "all stores side by side",
-                  "tabs": ["home", "status"], "can": ["all stores", "drill into any store"]},
-    "pos_manager": {"label": "Store manager", "product": "pos", "scope": "own store only", "tabs": ["home"],
-                    "can": ["own store"]},
+    "pos_owner": {
+        "label": "Owner (stores)",
+        "product": "pos",
+        "scope": "all stores side by side",
+        "tabs": ["home", "status"],
+        "can": ["all stores", "drill into any store"],
+    },
+    "pos_manager": {
+        "label": "Store manager",
+        "product": "pos",
+        "scope": "own store only",
+        "tabs": ["home"],
+        "can": ["own store"],
+    },
 }
 
 PRODUCTS = {"core": "Conuco core", "academy": "Academy", "mca": "MCA", "pos": "POS"}
@@ -238,8 +415,7 @@ def command_view(records, viewer_role, level, unit, today=None):
         st = soldier_state(r, today)
         counts[st] += 1
         rows.append({"name": r.get("name"), "state": st, "qualified_until": r.get("qualified_until")})
-    out = {"level": level, "unit": unit, "total": len(mine), "counts": counts,
-           "requal_window_days": REQUAL_DAYS}
+    out = {"level": level, "unit": unit, "total": len(mine), "counts": counts, "requal_window_days": REQUAL_DAYS}
     if level == "troop":
         out["soldiers"] = sorted(rows, key=lambda x: str(x["name"]))
     return out
@@ -292,15 +468,36 @@ SETTINGS = {
     "block_public_posting": "No public posting",
 }
 PRESETS = {
-    "low": {"label": "Low", "approve_outbound": True, "approve_irreversible": True, "approve_new_automation": False,
-            "local_model_only": False, "cross_family_review": False, "log_every_action": True,
-            "block_public_posting": False},
-    "medium": {"label": "Medium", "approve_outbound": True, "approve_irreversible": True, "approve_new_automation": True,
-               "local_model_only": False, "cross_family_review": True, "log_every_action": True,
-               "block_public_posting": True},
-    "high": {"label": "High", "approve_outbound": True, "approve_irreversible": True, "approve_new_automation": True,
-             "local_model_only": True, "cross_family_review": True, "log_every_action": True,
-             "block_public_posting": True},
+    "low": {
+        "label": "Low",
+        "approve_outbound": True,
+        "approve_irreversible": True,
+        "approve_new_automation": False,
+        "local_model_only": False,
+        "cross_family_review": False,
+        "log_every_action": True,
+        "block_public_posting": False,
+    },
+    "medium": {
+        "label": "Medium",
+        "approve_outbound": True,
+        "approve_irreversible": True,
+        "approve_new_automation": True,
+        "local_model_only": False,
+        "cross_family_review": True,
+        "log_every_action": True,
+        "block_public_posting": True,
+    },
+    "high": {
+        "label": "High",
+        "approve_outbound": True,
+        "approve_irreversible": True,
+        "approve_new_automation": True,
+        "local_model_only": True,
+        "cross_family_review": True,
+        "log_every_action": True,
+        "block_public_posting": True,
+    },
 }
 
 
@@ -322,20 +519,23 @@ def guardrails(preset="medium", custom=None):
             problems.append("%s must be true or false" % k)
             continue
         if v is False and eff[k] is True:
-            problems.append("%s is on in the %s preset; admins can tighten a preset, never loosen it"
-                            % (SETTINGS[k], PRESETS[preset]["label"]))
+            problems.append(
+                "%s is on in the %s preset; admins can tighten a preset, never loosen it"
+                % (SETTINGS[k], PRESETS[preset]["label"])
+            )
             continue
         eff[k] = v
     eff.update(FLOOR)
-    return {"preset": preset, "effective": eff, "floor": dict(FLOOR), "problems": problems,
-            "ok": not problems}
+    return {"preset": preset, "effective": eff, "floor": dict(FLOOR), "problems": problems, "ok": not problems}
 
 
 def guardrails_doc():
-    return {"floor": [{"id": k, "text": FLOOR_TEXT[k]} for k in FLOOR],
-            "settings": [{"id": k, "text": v} for k, v in SETTINGS.items()],
-            "presets": {k: dict(v) for k, v in PRESETS.items()},
-            "rule": "The floor is always on at every level. Admins can tighten a preset, never go below it."}
+    return {
+        "floor": [{"id": k, "text": FLOOR_TEXT[k]} for k in FLOOR],
+        "settings": [{"id": k, "text": v} for k, v in SETTINGS.items()],
+        "presets": {k: dict(v) for k, v in PRESETS.items()},
+        "rule": "The floor is always on at every level. Admins can tighten a preset, never go below it.",
+    }
 
 
 
@@ -343,87 +543,209 @@ def guardrails_doc():
 
 
 PRODUCT_MODULES = {
-    "academy": [("courses", "Courses and enrollment"), ("labs", "Container labs"), ("exams", "Exams and grading"),
-                ("command", "Command view"), ("openedx", "Open edX content")],
-    "mca": [("intake", "Merchant intake"), ("scoring", "Advisory risk score"), ("memo", "Local model memo"),
-            ("training", "Staff training"), ("compliance", "Compliance stub")],
-    "pos": [("sales", "Sales and POS import"), ("costs", "Costs and prime cost"), ("payroll", "Labor and payroll"),
-            ("forecast", "Forecast and events"), ("tax", "Tax season pack")],
+    "academy": [
+        ("courses", "Courses and enrollment"),
+        ("labs", "Container labs"),
+        ("exams", "Exams and grading"),
+        ("command", "Command view"),
+        ("openedx", "Open edX content"),
+    ],
+    "mca": [
+        ("intake", "Merchant intake"),
+        ("scoring", "Advisory risk score"),
+        ("memo", "Local model memo"),
+        ("training", "Staff training"),
+        ("compliance", "Compliance stub"),
+    ],
+    "pos": [
+        ("sales", "Sales and POS import"),
+        ("costs", "Costs and prime cost"),
+        ("payroll", "Labor and payroll"),
+        ("forecast", "Forecast and events"),
+        ("tax", "Tax season pack"),
+    ],
 }
-CORE_MODULES = [("workbench", "Workbench and prompt upscaler"), ("health", "Health and scheduled tasks"),
-                ("library", "Library and lessons"), ("local_model", "Local model"), ("brain", "Second brain")]
+CORE_MODULES = [
+    ("workbench", "Workbench and prompt upscaler"),
+    ("health", "Health and scheduled tasks"),
+    ("library", "Library and lessons"),
+    ("local_model", "Local model"),
+    ("brain", "Second brain"),
+]
 HW_ROLES = ("admin_console", "local_models", "prod")
 HW_TARGETS = ("linux", "macos", "container")
-PRODUCT_ROLES = {"academy": ["course_admin", "senior_instructor", "instructor", "student", "commander"],
-                 "mca": ["underwriter", "supervisor"], "pos": ["pos_owner", "pos_manager"]}
-INTEGRATIONS = [("notion", "Notion"), ("google_drive", "Google Drive"), ("quickbooks", "QuickBooks"),
-                ("pos_system", "POS system"), ("openedx", "Open edX"), ("keycloak", "Keycloak (OIDC)"),
-                ("grafana", "Grafana")]
+PRODUCT_ROLES = {
+    "academy": ["course_admin", "senior_instructor", "instructor", "student", "commander"],
+    "mca": ["underwriter", "supervisor"],
+    "pos": ["pos_owner", "pos_manager"],
+}
+INTEGRATIONS = [
+    ("notion", "Notion"),
+    ("google_drive", "Google Drive"),
+    ("quickbooks", "QuickBooks"),
+    ("pos_system", "POS system"),
+    ("openedx", "Open edX"),
+    ("keycloak", "Keycloak (OIDC)"),
+    ("grafana", "Grafana"),
+]
 
 CUSTOMER_SECTIONS = [
-    {"id": "organization", "title": "Organization", "fields": [
-        {"id": "name", "label": "Organization name", "type": "text", "required": True},
-        {"id": "brand_name", "label": "Name on the header", "type": "text", "required": False},
-        {"id": "brand_color", "label": "Brand color (#RRGGBB)", "type": "text", "required": False},
-        {"id": "fqdn", "label": "Fully qualified domain name", "type": "text", "required": True}]},
-    {"id": "product", "title": "Product", "fields": [
-        {"id": "product", "label": "Product", "type": "choice", "choices": ["academy", "mca", "pos"],
-         "required": True}]},
-    {"id": "modules", "title": "Services and modules", "fields": [
-        {"id": "modules", "label": "Modules to enable", "type": "multi", "from": "product"}]},
-    {"id": "hardware", "title": "Hardware", "fields": [
-        {"id": "hosts", "label": "Each box: name, role, target type", "type": "list",
-         "item": {"name": "text", "role": list(HW_ROLES), "target": list(HW_TARGETS), "address": "text"}}]},
-    {"id": "users", "title": "Users and roles", "fields": [
-        {"id": "first_admin", "label": "First system admin (name and email; the password is set on first sign-in)",
-         "type": "object", "item": {"name": "text", "email": "text"}},
-        {"id": "roles", "label": "Role types needed", "type": "multi", "from": "product_roles"}]},
-    {"id": "integrations", "title": "Integrations", "fields": [
-        {"id": "integrations", "label": "Connections", "type": "multi", "choices": [k for k, _ in INTEGRATIONS]}]},
-    {"id": "guardrails", "title": "Guardrail preset", "fields": [
-        {"id": "guardrail_preset", "label": "Preset", "type": "choice", "choices": list(PRESETS),
-         "required": True}]},
+    {
+        "id": "organization",
+        "title": "Organization",
+        "fields": [
+            {"id": "name", "label": "Organization name", "type": "text", "required": True},
+            {"id": "brand_name", "label": "Name on the header", "type": "text", "required": False},
+            {"id": "brand_color", "label": "Brand color (#RRGGBB)", "type": "text", "required": False},
+            {"id": "fqdn", "label": "Fully qualified domain name", "type": "text", "required": True},
+        ],
+    },
+    {
+        "id": "product",
+        "title": "Product",
+        "fields": [
+            {
+                "id": "product",
+                "label": "Product",
+                "type": "choice",
+                "choices": ["academy", "mca", "pos"],
+                "required": True,
+            }
+        ],
+    },
+    {
+        "id": "modules",
+        "title": "Services and modules",
+        "fields": [{"id": "modules", "label": "Modules to enable", "type": "multi", "from": "product"}],
+    },
+    {
+        "id": "hardware",
+        "title": "Hardware",
+        "fields": [
+            {
+                "id": "hosts",
+                "label": "Each box: name, role, target type",
+                "type": "list",
+                "item": {"name": "text", "role": list(HW_ROLES), "target": list(HW_TARGETS), "address": "text"},
+            }
+        ],
+    },
+    {
+        "id": "users",
+        "title": "Users and roles",
+        "fields": [
+            {
+                "id": "first_admin",
+                "label": "First system admin (name and email; the password is set on first sign-in)",
+                "type": "object",
+                "item": {"name": "text", "email": "text"},
+            },
+            {"id": "roles", "label": "Role types needed", "type": "multi", "from": "product_roles"},
+        ],
+    },
+    {
+        "id": "integrations",
+        "title": "Integrations",
+        "fields": [
+            {"id": "integrations", "label": "Connections", "type": "multi", "choices": [k for k, _ in INTEGRATIONS]}
+        ],
+    },
+    {
+        "id": "guardrails",
+        "title": "Guardrail preset",
+        "fields": [
+            {"id": "guardrail_preset", "label": "Preset", "type": "choice", "choices": list(PRESETS), "required": True}
+        ],
+    },
     {"id": "review", "title": "Review", "fields": []},
 ]
 
 FRIENDS_SECTIONS = [
-    {"id": "who", "title": "Who you are", "fields": [
-        {"id": "name", "label": "Your name or handle", "type": "text", "required": True}]},
-    {"id": "hardware", "title": "Hardware and roles", "fields": [
-        {"id": "hosts", "label": "Each box: name, role, target type", "type": "list",
-         "item": {"name": "text", "role": list(HW_ROLES), "target": list(HW_TARGETS), "address": "text"}}]},
-    {"id": "ai", "title": "AI connections", "fields": [
-        {"id": "ai_tools", "label": "AI tools you use", "type": "multi",
-         "choices": ["claude", "chatgpt", "gemini", "grok", "perplexity", "cursor"]},
-        {"id": "ai_other", "label": "Other AI tools you use (any, separated by commas)", "type": "text"},
-        {"id": "local_model", "label": "Run a local model", "type": "bool"}]},
-    {"id": "modules", "title": "Modules", "fields": [
-        {"id": "modules", "label": "Modules to enable", "type": "multi", "choices": [k for k, _ in CORE_MODULES]}]},
-    {"id": "guardrails", "title": "Guardrail preset", "fields": [
-        {"id": "guardrail_preset", "label": "Preset", "type": "choice", "choices": list(PRESETS),
-         "required": True}]},
-    {"id": "brain", "title": "Second brain", "fields": [
-        {"id": "brain", "label": "Second brain", "type": "choice", "choices": ["connect", "setup", "skip"],
-         "required": True}]},
+    {
+        "id": "who",
+        "title": "Who you are",
+        "fields": [{"id": "name", "label": "Your name or handle", "type": "text", "required": True}],
+    },
+    {
+        "id": "hardware",
+        "title": "Hardware and roles",
+        "fields": [
+            {
+                "id": "hosts",
+                "label": "Each box: name, role, target type",
+                "type": "list",
+                "item": {"name": "text", "role": list(HW_ROLES), "target": list(HW_TARGETS), "address": "text"},
+            }
+        ],
+    },
+    {
+        "id": "ai",
+        "title": "AI connections",
+        "fields": [
+            {
+                "id": "ai_tools",
+                "label": "AI tools you use",
+                "type": "multi",
+                "choices": ["claude", "chatgpt", "gemini", "grok", "perplexity", "cursor"],
+            },
+            {"id": "ai_other", "label": "Other AI tools you use (any, separated by commas)", "type": "text"},
+            {"id": "local_model", "label": "Run a local model", "type": "bool"},
+        ],
+    },
+    {
+        "id": "modules",
+        "title": "Modules",
+        "fields": [
+            {"id": "modules", "label": "Modules to enable", "type": "multi", "choices": [k for k, _ in CORE_MODULES]}
+        ],
+    },
+    {
+        "id": "guardrails",
+        "title": "Guardrail preset",
+        "fields": [
+            {"id": "guardrail_preset", "label": "Preset", "type": "choice", "choices": list(PRESETS), "required": True}
+        ],
+    },
+    {
+        "id": "brain",
+        "title": "Second brain",
+        "fields": [
+            {
+                "id": "brain",
+                "label": "Second brain",
+                "type": "choice",
+                "choices": ["connect", "setup", "skip"],
+                "required": True,
+            }
+        ],
+    },
     {"id": "review", "title": "Review", "fields": []},
 ]
 
 FQDN_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 EMAIL_RE = re.compile(r"^[^@\s<>\"']{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,63}$", re.I)
-LEAK_RE = re.compile(r"(password|passwd|secret|api[_-]?key|token|BEGIN [A-Z ]*PRIVATE KEY|sk-[A-Za-z0-9]{16,}|"
-                       r"ghp_[A-Za-z0-9]{20,}|xox[bap]-)", re.I)
+LEAK_RE = re.compile(
+    r"(password|passwd|secret|api[_-]?key|token|BEGIN [A-Z ]*PRIVATE KEY|sk-[A-Za-z0-9]{16,}|"
+    r"ghp_[A-Za-z0-9]{20,}|xox[bap]-)",
+    re.I,
+)
 LEAK_KEY_RE = re.compile(r"(password|passwd|passphrase|secret|api[_-]?key|token|private[_-]?key|otp|mfa_code)", re.I)
 
 
 def intake_spec(kind="customer"):
     secs = CUSTOMER_SECTIONS if kind == "customer" else FRIENDS_SECTIONS
-    return {"kind": kind, "sections": copy.deepcopy(secs),
-            "modules": {p: [{"id": k, "label": v} for k, v in m] for p, m in PRODUCT_MODULES.items()},
-            "core_modules": [{"id": k, "label": v} for k, v in CORE_MODULES],
-            "product_roles": {p: [{"id": r, "label": ROLES[r]["label"]} for r in rs] for p, rs in PRODUCT_ROLES.items()},
-            "integrations": [{"id": k, "label": v} for k, v in INTEGRATIONS],
-            "hw_roles": list(HW_ROLES), "hw_targets": list(HW_TARGETS), "presets": list(PRESETS)}
+    return {
+        "kind": kind,
+        "sections": copy.deepcopy(secs),
+        "modules": {p: [{"id": k, "label": v} for k, v in m] for p, m in PRODUCT_MODULES.items()},
+        "core_modules": [{"id": k, "label": v} for k, v in CORE_MODULES],
+        "product_roles": {p: [{"id": r, "label": ROLES[r]["label"]} for r in rs] for p, rs in PRODUCT_ROLES.items()},
+        "integrations": [{"id": k, "label": v} for k, v in INTEGRATIONS],
+        "hw_roles": list(HW_ROLES),
+        "hw_targets": list(HW_TARGETS),
+        "presets": list(PRESETS),
+    }
 
 
 def slug(s):
@@ -467,7 +789,9 @@ def _hosts(raw, problems):
         if role_ not in HW_ROLES:
             problems.append("hardware %s: role is admin_console, local_models or prod" % (name or i + 1))
         if target == "windows" or target.startswith("win"):
-            problems.append("hardware %s: Windows is not a supported target (Linux, macOS or container)" % (name or i + 1))
+            problems.append(
+                "hardware %s: Windows is not a supported target (Linux, macOS or container)" % (name or i + 1)
+            )
         elif target not in HW_TARGETS:
             problems.append("hardware %s: target is linux, macos or container" % (name or i + 1))
         if addr:
@@ -508,17 +832,33 @@ def build_instance(answers, kind="customer", now=None):
         brain = _str(a.get("brain"), 10) or "skip"
         if brain not in ("connect", "setup", "skip"):
             problems.append("second brain is connect, setup or skip")
-        tools = [t for t in (a.get("ai_tools") or []) if t in ("claude", "chatgpt", "gemini", "grok", "perplexity", "cursor")]
+        tools = [
+            t for t in (a.get("ai_tools") or []) if t in ("claude", "chatgpt", "gemini", "grok", "perplexity", "cursor")
+        ]
 
-        other = [o for o in (x.strip()[:40] for x in str(a.get("ai_other") or "")[:2000].split(",")) if o][:12]
-        cfg = {"schema": "conuco-instance/1", "kind": "friends", "created": stamp, "core_version": CORE_VERSION,
-               "organization": {"name": name, "slug": slug(name)}, "product": "core",
-               "modules": {"core": mods, "product": []}, "hardware": hosts,
-               "ai": {"tools": tools, "other": other, "local_model": bool(a.get("local_model"))},
-               "second_brain": brain, "guardrails": guardrails(preset), "channel": "beta",
-               "seed": {"lessons": "published lessons only",
-                        "excluded": ["owner's bots", "owner's cards", "customers", "internals"]},
-               "discovery": {"state": "pending"}, "deploy_ready": False}
+        other = [o for o in (x.strip()[:40] for x in str(a.get("ai_other") or "")[:2000].split(",")) if o][
+            :12
+        ]
+        cfg = {
+            "schema": "conuco-instance/1",
+            "kind": "friends",
+            "created": stamp,
+            "core_version": CORE_VERSION,
+            "organization": {"name": name, "slug": slug(name)},
+            "product": "core",
+            "modules": {"core": mods, "product": []},
+            "hardware": hosts,
+            "ai": {"tools": tools, "other": other, "local_model": bool(a.get("local_model"))},
+            "second_brain": brain,
+            "guardrails": guardrails(preset),
+            "channel": "beta",
+            "seed": {
+                "lessons": "published lessons only",
+                "excluded": ["owner's bots", "owner's cards", "customers", "internals"],
+            },
+            "discovery": {"state": "pending"},
+            "deploy_ready": False,
+        }
         return {"ok": not problems, "problems": problems, "config": cfg}
     org = _str(a.get("name"), 80)
     if not org:
@@ -553,25 +893,52 @@ def build_instance(answers, kind="customer", now=None):
         problems.append("role %r is not a %s role" % (r, product or "product"))
     roles_ = ["owner", "sysadmin"] + [r for r in want_roles if r not in bad_roles]
     integ = [i for i in (a.get("integrations") or []) if i in dict(INTEGRATIONS)]
-    cfg = {"schema": "conuco-instance/1", "kind": "customer", "created": stamp, "core_version": CORE_VERSION,
-           "organization": {"name": org, "slug": slug(org), "fqdn": fqdn,
-                            "brand": {"name": _str(a.get("brand_name"), 40) or org[:40], "color": color}},
-           "product": product, "modules": {"core": [m for m in mods if m in dict(CORE_MODULES)],
-                                           "product": [m for m in mods if m in allowed_mods]},
-           "hardware": hosts,
-           "users": {"first_admin": {"name": admin_name, "email": admin_email, "role": "sysadmin",
-                                     "sign_in": "password set on first sign-in"},
-                     "roles": roles_},
-           "integrations": integ, "guardrails": guardrails(preset), "channel": "current",
-           "data": {"lives": "outside the code, on the customer's own box", "flows_back_to_owner": False},
-           "discovery": {"state": "pending"}, "deploy_ready": False}
+    cfg = {
+        "schema": "conuco-instance/1",
+        "kind": "customer",
+        "created": stamp,
+        "core_version": CORE_VERSION,
+        "organization": {
+            "name": org,
+            "slug": slug(org),
+            "fqdn": fqdn,
+            "brand": {"name": _str(a.get("brand_name"), 40) or org[:40], "color": color},
+        },
+        "product": product,
+        "modules": {
+            "core": [m for m in mods if m in dict(CORE_MODULES)],
+            "product": [m for m in mods if m in allowed_mods],
+        },
+        "hardware": hosts,
+        "users": {
+            "first_admin": {
+                "name": admin_name,
+                "email": admin_email,
+                "role": "sysadmin",
+                "sign_in": "password set on first sign-in",
+            },
+            "roles": roles_,
+        },
+        "integrations": integ,
+        "guardrails": guardrails(preset),
+        "channel": "current",
+        "data": {"lives": "outside the code, on the customer's own box", "flows_back_to_owner": False},
+        "discovery": {"state": "pending"},
+        "deploy_ready": False,
+    }
     return {"ok": not problems, "problems": problems, "config": cfg}
 
 
 def panels_from(cfg):
     pass
-    panels = [{"id": "hardware:" + h["name"], "title": "Box: %s (%s, %s)" % (h["name"], h["role"], h["target"]),
-               "kind": "hardware"} for h in cfg.get("hardware", [])]
+    panels = [
+        {
+            "id": "hardware:" + h["name"],
+            "title": "Box: %s (%s, %s)" % (h["name"], h["role"], h["target"]),
+            "kind": "hardware",
+        }
+        for h in cfg.get("hardware", [])
+    ]
     prod = cfg.get("product")
     labels = dict(PRODUCT_MODULES.get(prod, []))
     labels.update(dict(CORE_MODULES))
@@ -580,8 +947,13 @@ def panels_from(cfg):
     for i in cfg.get("integrations", []) or []:
         panels.append({"id": "integration:" + i, "title": dict(INTEGRATIONS).get(i, i), "kind": "integration"})
     panels.append({"id": "users", "title": "Users and roles", "kind": "users"})
-    panels.append({"id": "guardrails", "title": "Guardrails (%s preset)" % cfg.get("guardrails", {}).get("preset", "medium"),
-                   "kind": "guardrails"})
+    panels.append(
+        {
+            "id": "guardrails",
+            "title": "Guardrails (%s preset)" % cfg.get("guardrails", {}).get("preset", "medium"),
+            "kind": "guardrails",
+        }
+    )
     panels.append({"id": "compliance", "title": "Compliance", "kind": "compliance"})
     return panels
 
@@ -608,7 +980,9 @@ def discovery_gate(cfg, report):
         if float(r.get("ram_gb") or 0) < DISCOVERY_MIN["ram_gb"]:
             fails.append("%s: %s GB RAM, needs %d" % (h["name"], r.get("ram_gb"), DISCOVERY_MIN["ram_gb"]))
         if float(r.get("disk_free_gb") or 0) < DISCOVERY_MIN["disk_free_gb"]:
-            fails.append("%s: %s GB free disk, needs %d" % (h["name"], r.get("disk_free_gb"), DISCOVERY_MIN["disk_free_gb"]))
+            fails.append(
+                "%s: %s GB free disk, needs %d" % (h["name"], r.get("disk_free_gb"), DISCOVERY_MIN["disk_free_gb"])
+            )
         if r.get("network") is not True:
             fails.append("%s: network check failed" % h["name"])
         if cfg.get("kind") == "customer" and r.get("fqdn") is not True:
@@ -629,8 +1003,15 @@ CHANNELS = {
 }
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-UPDATE_DEFAULTS = {"channel": "current", "check_day": "sun", "check_time": "02:30",
-                   "window_start": "02:00", "window_end": "05:00", "auto_install": False}
+UPDATE_DEFAULTS = {
+    "channel": "current",
+    "check_day": "sun",
+    "check_time": "02:30",
+    "window_start": "02:00",
+    "window_end": "05:00",
+    "auto_install": False,
+    "notify_new": True,
+}
 
 
 def update_settings(raw, lessons_member=False):
@@ -649,10 +1030,55 @@ def update_settings(raw, lessons_member=False):
     for k in ("check_time", "window_start", "window_end"):
         if not HHMM.match(s[k]):
             problems.append("%s is HH:MM (24 hour)" % k)
+    if "notify_new" in (raw or {}):
+        v = raw["notify_new"]
+        s["notify_new"] = v is True or str(v).strip().lower() in ("true", "1", "on", "yes")
     if (raw or {}).get("auto_install"):
         problems.append("automatic install is never on; an admin installs inside the maintenance window")
     s["auto_install"] = False
     return {"ok": not problems, "problems": problems, "settings": s}
+
+
+LATEST_NOTES_PREFIX = "https://github.com/dafbwd14/Conuco/"
+_SEMVER = re.compile(r"^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$")
+
+
+def _notes_url_ok(u):
+    pass
+
+    if not (isinstance(u, str) and len(u) <= 300 and u.startswith(LATEST_NOTES_PREFIX)):
+        return False
+    p = urllib.parse.urlsplit(u)
+    if p.scheme != "https" or p.netloc != "github.com" or p.query or p.fragment:
+        return False
+    segs = p.path.split("/")
+    return (
+        p.path.startswith("/dafbwd14/Conuco/")
+        and re.fullmatch(r"[A-Za-z0-9/._-]+", p.path) is not None
+        and not any(s in (".", "..") for s in segs)
+    )
+
+
+def latest_from_doc(doc):
+    pass
+
+    if not isinstance(doc, dict):
+        return None
+    v, d, t, u = doc.get("version"), doc.get("date"), doc.get("title"), doc.get("notes_url")
+    if not (isinstance(v, str) and _SEMVER.match(v)):
+        return None
+    if not (isinstance(d, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d)):
+        d = ""
+    t = re.sub(r"[\x00-\x1f<>]", "", t)[:160] if isinstance(t, str) else ""
+    if not _notes_url_ok(u):
+        u = LATEST_NOTES_PREFIX + "releases"
+    return {"version": v, "date": d, "title": t, "notes_url": u}
+
+
+def version_newer(latest, running):
+    pass
+    a, b = _SEMVER.match(str(latest or "")), _SEMVER.match(str(running or ""))
+    return bool(a and b) and tuple(int(x) for x in a.groups()) > tuple(int(x) for x in b.groups())
 
 
 VER_RE = re.compile(r"^## (\d+)\.(\d+)\.(\d+) \((\d{4}-\d{2}-\d{2})\)\s*$")
@@ -703,8 +1129,14 @@ def in_window(settings, at):
 def plan_update(running, settings, releases, at, beta_version=None):
     pass
     target = channel_version(settings["channel"], releases, beta_version)
-    plan = {"running": running, "channel": settings["channel"], "target": target, "action": "none",
-            "auto_install": False, "in_window": in_window(settings, at)}
+    plan = {
+        "running": running,
+        "channel": settings["channel"],
+        "target": target,
+        "action": "none",
+        "auto_install": False,
+        "in_window": in_window(settings, at),
+    }
     if target and _vt(target) != _vt(running):
         plan["action"] = "admin may install" if plan["in_window"] else "wait for the maintenance window"
         plan["direction"] = "upgrade" if _vt(target) > _vt(running) else "downgrade"
@@ -723,6 +1155,7 @@ def notice(releases, version):
         if r["version"] == version:
             return {"version": r["version"], "date": r["date"], "title": r["title"]}
     return None
+
 
 
 
@@ -753,6 +1186,7 @@ def load_json(path, default=None):
 
 
 
+
 def self_test():
     results = []
 
@@ -760,43 +1194,69 @@ def self_test():
         results.append((name, bool(ok)))
 
     tabs = all_tabs()
-    check("c01 five top menus in order", [g["label"] for g in MENU] == ["Home", "Workbench", "Health", "Library", "Settings"])
+    check(
+        "c01 five top menus in order",
+        [g["label"] for g in MENU] == ["Home", "Workbench", "Health", "Library", "Settings"],
+    )
     check("c02 every tab has one home", len(tabs) == len(set(tabs)))
-    check("c03 Workbench, Health and Library open on their Summary tab",
-          all(MENU[i]["tabs"][0] == {"id": MENU[i]["id"] + "-summary", "label": "Summary"} for i in (1, 2, 3)))
+    check(
+        "c03 Workbench, Health and Library open on their Summary tab",
+        all(MENU[i]["tabs"][0] == {"id": MENU[i]["id"] + "-summary", "label": "Summary"} for i in (1, 2, 3)),
+    )
     check("c04 every old page maps to a tab", all(v in tabs for v in OLD_PAGES.values()))
     check("c05 owner sees every tab, including Deployments", role_tabs("owner") == tabs and "releases" in tabs)
     sa = role_tabs("sysadmin")
-    check("c06 system admin: no release pipeline", not (set(sa) & OWNER_ONLY_TABS) and "guardrails" in sa and "roles" in sa)
+    check(
+        "c06 system admin: no release pipeline",
+        not (set(sa) & OWNER_ONLY_TABS) and "guardrails" in sa and "roles" in sa,
+    )
     check("c07 student sees self-only tabs", role_tabs("student") == ["home", "lessons"])
     check("c08 menu_for drops empty groups", [g["id"] for g in menu_for(["home", "lessons"])] == ["home", "library"])
-    check("c09 MCA has no analyst role", "analyst" not in ROLES and set(PRODUCT_ROLES["mca"]) == {"underwriter", "supervisor"})
+    check(
+        "c09 MCA has no analyst role",
+        "analyst" not in ROLES and set(PRODUCT_ROLES["mca"]) == {"underwriter", "supervisor"},
+    )
     check("c10 only the owner tunes scoring", may_tune_scoring("owner") and not may_tune_scoring("supervisor"))
     today = datetime.date(2026, 11, 17)
-    recs = [{"name": "Able", "troop": "A", "squadron": "1", "element": "E", "qualified_until": "2027-06-01"},
-            {"name": "Baker", "troop": "A", "squadron": "1", "element": "E", "qualified_until": "2026-12-20"},
-            {"name": "Charlie", "troop": "B", "squadron": "1", "element": "E", "qualified_until": "2026-10-01"},
-            {"name": "Delta", "troop": "B", "squadron": "1", "element": "E"}]
+    recs = [
+        {"name": "Able", "troop": "A", "squadron": "1", "element": "E", "qualified_until": "2027-06-01"},
+        {"name": "Baker", "troop": "A", "squadron": "1", "element": "E", "qualified_until": "2026-12-20"},
+        {"name": "Charlie", "troop": "B", "squadron": "1", "element": "E", "qualified_until": "2026-10-01"},
+        {"name": "Delta", "troop": "B", "squadron": "1", "element": "E"},
+    ]
     tv = command_view(recs, "commander", "troop", "A", today)
     check("c11 troop view lists its soldiers by name", [s["name"] for s in tv["soldiers"]] == ["Able", "Baker"])
     sq = command_view(recs, "commander", "squadron", "1", today)
-    check("c12 squadron view is counts only, no names", "soldiers" not in sq and "Able" not in json.dumps(sq)
-          and sq["counts"] == {"qualified": 1, "requal": 1, "delinquent": 1, "enrolled": 1})
+    check(
+        "c12 squadron view is counts only, no names",
+        "soldiers" not in sq
+        and "Able" not in json.dumps(sq)
+        and sq["counts"] == {"qualified": 1, "requal": 1, "delinquent": 1, "enrolled": 1},
+    )
     el = command_view(recs, "senior_enlisted", "element", "E", today)
-    check("c13a Command view is one role, not three", [k for k in ROLES if ROLES[k]["product"] == "academy" and "command view" in ROLES[k]["can"]] == ["commander"])
-    check("c13 senior enlisted see what the commander sees", el == command_view(recs, "commander", "element", "E", today)
-          and "Baker" not in json.dumps(el))
+    check(
+        "c13a Command view is one role, not three",
+        [k for k in ROLES if ROLES[k]["product"] == "academy" and "command view" in ROLES[k]["can"]] == ["commander"],
+    )
+    check(
+        "c13 senior enlisted see what the commander sees",
+        el == command_view(recs, "commander", "element", "E", today) and "Baker" not in json.dumps(el),
+    )
     try:
         command_view(recs, "instructor", "troop", "A", today)
         check("c14 instructors have no command view", False)
     except PermissionError:
         check("c14 instructors have no command view", True)
     stores = [{"id": "s1"}, {"id": "s2"}, {"id": "s3"}]
-    check("c15 POS owner sees all three stores, manager only their own",
-          len(pos_scope("pos_owner", stores)) == 3 and pos_scope("pos_manager", stores, "s2") == [{"id": "s2"}])
+    check(
+        "c15 POS owner sees all three stores, manager only their own",
+        len(pos_scope("pos_owner", stores)) == 3 and pos_scope("pos_manager", stores, "s2") == [{"id": "s2"}],
+    )
     deals = [{"id": 1, "assignee": "u1"}, {"id": 2, "assignee": "u2"}]
-    check("c16 MCA underwriter sees own queue, supervisor all",
-          mca_scope("underwriter", deals, "u1") == [deals[0]] and len(mca_scope("supervisor", deals, "x")) == 2)
+    check(
+        "c16 MCA underwriter sees own queue, supervisor all",
+        mca_scope("underwriter", deals, "u1") == [deals[0]] and len(mca_scope("supervisor", deals, "x")) == 2,
+    )
     g = guardrails("low")
     check("c17 floor is on at the Low preset", all(g["effective"][k] for k in FLOOR) and g["ok"])
     g2 = guardrails("high", {"sanitize_outbound": False})
@@ -805,59 +1265,120 @@ def self_test():
     check("c19 an admin cannot loosen a preset", not g3["ok"] and g3["effective"]["approve_new_automation"] is True)
     g4 = guardrails("low", {"local_model_only": True})
     check("c20 an admin can tighten a preset", g4["ok"] and g4["effective"]["local_model_only"] is True)
-    good = {"name": "Example Academy", "fqdn": "academy.example.org", "product": "academy",
-            "modules": ["courses", "labs", "command", "workbench"],
-            "hosts": [{"name": "core1", "role": "admin_console", "target": "linux", "address": "192.0.2.5"},
-                      {"name": "gpu1", "role": "local_models", "target": "container", "address": "gpu1"}],
-            "first_admin": {"name": "Sam Admin", "email": "sam@example.org"},
-            "roles": ["instructor", "student", "commander"], "integrations": ["openedx", "keycloak"],
-            "guardrail_preset": "high", "brand_color": "#224466"}
+    good = {
+        "name": "Example Academy",
+        "fqdn": "academy.example.org",
+        "product": "academy",
+        "modules": ["courses", "labs", "command", "workbench"],
+        "hosts": [
+            {"name": "core1", "role": "admin_console", "target": "linux", "address": "192.0.2.5"},
+            {"name": "gpu1", "role": "local_models", "target": "container", "address": "gpu1"},
+        ],
+        "first_admin": {"name": "Sam Admin", "email": "sam@example.org"},
+        "roles": ["instructor", "student", "commander"],
+        "integrations": ["openedx", "keycloak"],
+        "guardrail_preset": "high",
+        "brand_color": "#224466",
+    }
     b = build_instance(good)
-    check("c21 customer intake builds one instance config", b["ok"] and b["config"]["schema"] == "conuco-instance/1"
-          and b["config"]["product"] == "academy" and b["config"]["deploy_ready"] is False)
+    check(
+        "c21 customer intake builds one instance config",
+        b["ok"]
+        and b["config"]["schema"] == "conuco-instance/1"
+        and b["config"]["product"] == "academy"
+        and b["config"]["deploy_ready"] is False,
+    )
     p = [x["id"] for x in panels_from(b["config"])]
-    check("c22 admin panels come only from what intake selected",
-          "module:labs" in p and "module:scoring" not in p and "hardware:gpu1" in p and "integration:quickbooks" not in p)
+    check(
+        "c22 admin panels come only from what intake selected",
+        "module:labs" in p and "module:scoring" not in p and "hardware:gpu1" in p and "integration:quickbooks" not in p,
+    )
     w = dict(good, hosts=[{"name": "pc", "role": "admin_console", "target": "windows"}])
     check("c23 Windows is refused as a target", not build_instance(w)["ok"])
     s = dict(good, first_admin={"name": "Sam", "email": "sam@example.org", "password": secrets.token_urlsafe(12)})
     check("c24 a credential in intake is refused", not build_instance(s)["ok"])
     check("c25 a role from another product is refused", not build_instance(dict(good, roles=["underwriter"]))["ok"])
-    rep = {"core1": {"os": "Linux 6.8", "ram_gb": 64, "disk_free_gb": 900, "network": True, "fqdn": True},
-           "gpu1": {"os": "Linux 6.8 (container host)", "ram_gb": 128, "disk_free_gb": 2000, "network": True, "fqdn": True}}
-    check("c26 deploy only on a passing discovery", discovery_gate(b["config"], rep)["deploy_ready"] is True
-          and discovery_gate(b["config"], {"core1": rep["core1"]})["deploy_ready"] is False)
+    rep = {
+        "core1": {"os": "Linux 6.8", "ram_gb": 64, "disk_free_gb": 900, "network": True, "fqdn": True},
+        "gpu1": {
+            "os": "Linux 6.8 (container host)",
+            "ram_gb": 128,
+            "disk_free_gb": 2000,
+            "network": True,
+            "fqdn": True,
+        },
+    }
+    check(
+        "c26 deploy only on a passing discovery",
+        discovery_gate(b["config"], rep)["deploy_ready"] is True
+        and discovery_gate(b["config"], {"core1": rep["core1"]})["deploy_ready"] is False,
+    )
     rep2 = dict(rep, gpu1=dict(rep["gpu1"], ram_gb=8))
-    check("c27 discovery fails a box under the minimums", discovery_gate(b["config"], rep2)["discovery"]["state"] == "fail")
-    f = build_instance({"name": "Partner B", "hosts": [{"name": "mini", "role": "admin_console", "target": "macos"}],
-                        "ai_tools": ["claude", "gemini"], "local_model": True, "modules": ["workbench", "brain"],
-                        "guardrail_preset": "medium", "brain": "setup"}, kind="friends")
-    check("c28 friends intake builds a beta instance seeded with lessons only", f["ok"] and f["config"]["channel"] == "beta"
-          and f["config"]["seed"]["lessons"] == "published lessons only")
-    check("c29 auto install can never be turned on", not update_settings({"auto_install": True})["ok"]
-          and update_settings({"auto_install": True})["settings"]["auto_install"] is False)
-    check("c30 beta is for lessons exchange members only", not update_settings({"channel": "beta"})["ok"]
-          and update_settings({"channel": "beta"}, lessons_member=True)["ok"])
+    check(
+        "c27 discovery fails a box under the minimums",
+        discovery_gate(b["config"], rep2)["discovery"]["state"] == "fail",
+    )
+    f = build_instance(
+        {
+            "name": "Partner B",
+            "hosts": [{"name": "mini", "role": "admin_console", "target": "macos"}],
+            "ai_tools": ["claude", "gemini"],
+            "local_model": True,
+            "modules": ["workbench", "brain"],
+            "guardrail_preset": "medium",
+            "brain": "setup",
+        },
+        kind="friends",
+    )
+    check(
+        "c28 friends intake builds a beta instance seeded with lessons only",
+        f["ok"] and f["config"]["channel"] == "beta" and f["config"]["seed"]["lessons"] == "published lessons only",
+    )
+    check(
+        "c29 auto install can never be turned on",
+        not update_settings({"auto_install": True})["ok"]
+        and update_settings({"auto_install": True})["settings"]["auto_install"] is False,
+    )
+    check(
+        "c30 beta is for lessons exchange members only",
+        not update_settings({"channel": "beta"})["ok"]
+        and update_settings({"channel": "beta"}, lessons_member=True)["ok"],
+    )
     log = "# x\n\n## 1.34.0 (2026-11-17)\nNEW\n- a\n\n## 1.33.2 (2026-11-15)\nFIX\n\n## 1.33.1 (2026-11-14)\nOLD\n"
     rels = releases_from_changelog(log)
-    check("c31 changelog parses newest first", [r["version"] for r in rels] == ["1.34.0", "1.33.2", "1.33.1"]
-          and rels[0]["title"] == "NEW")
+    check(
+        "c31 changelog parses newest first",
+        [r["version"] for r in rels] == ["1.34.0", "1.33.2", "1.33.1"] and rels[0]["title"] == "NEW",
+    )
     st = update_settings({})["settings"]
     at_in = datetime.datetime(2026, 11, 22, 3, 0)
     at_out = datetime.datetime(2026, 11, 22, 12, 0)
-    check("c32 current channel: admin may install inside the window",
-          plan_update("1.33.2", st, rels, at_in)["action"] == "admin may install"
-          and plan_update("1.33.2", st, rels, at_out)["action"] == "wait for the maintenance window")
+    check(
+        "c32 current channel: admin may install inside the window",
+        plan_update("1.33.2", st, rels, at_in)["action"] == "admin may install"
+        and plan_update("1.33.2", st, rels, at_out)["action"] == "wait for the maintenance window",
+    )
     ob = update_settings({"channel": "one_behind"})["settings"]
-    check("c33 one-behind channel targets the release before the latest", plan_update("1.33.2", ob, rels, at_in)["target"] == "1.33.2"
-          and plan_update("1.33.2", ob, rels, at_in)["action"] == "none")
+    check(
+        "c33 one-behind channel targets the release before the latest",
+        plan_update("1.33.2", ob, rels, at_in)["target"] == "1.33.2"
+        and plan_update("1.33.2", ob, rels, at_in)["action"] == "none",
+    )
     bt = update_settings({"channel": "beta"}, lessons_member=True)["settings"]
-    check("c34 beta channel targets the dev build", plan_update("1.34.0", bt, rels, at_in, beta_version="1.35.0")["target"] == "1.35.0")
-    check("c35 rollback puts back the release before the running one", rollback_target("1.34.0", rels) == "1.33.2"
-          and rollback_target("1.33.1", rels) is None)
+    check(
+        "c34 beta channel targets the dev build",
+        plan_update("1.34.0", bt, rels, at_in, beta_version="1.35.0")["target"] == "1.35.0",
+    )
+    check(
+        "c35 rollback puts back the release before the running one",
+        rollback_target("1.34.0", rels) == "1.33.2" and rollback_target("1.33.1", rels) is None,
+    )
     night = dict(st, window_start="23:00", window_end="02:00")
-    check("c36 a window across midnight works", in_window(night, datetime.datetime(2026, 1, 1, 0, 30))
-          and not in_window(night, datetime.datetime(2026, 1, 1, 12, 0)))
+    check(
+        "c36 a window across midnight works",
+        in_window(night, datetime.datetime(2026, 1, 1, 0, 30))
+        and not in_window(night, datetime.datetime(2026, 1, 1, 12, 0)),
+    )
     for name, ok in results:
         print(("PASS " if ok else "FAIL ") + name)
     bad = [n for n, ok in results if not ok]

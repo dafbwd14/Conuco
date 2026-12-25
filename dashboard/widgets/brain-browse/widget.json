@@ -1,0 +1,17 @@
+{
+ "id": "brain-browse",
+ "title": "Everything in the Brain",
+ "version": "1.0.1",
+ "page": "brain",
+ "tag": "internal",
+ "size": {
+  "w": 12,
+  "h": 9
+ },
+ "refresh_s": 3600,
+ "data": [
+  "brain_graph"
+ ],
+ "entry": "widget.js",
+ "description": "The whole internal Brain as a list you can page through: every note, every source (with why it is or is not in the index) and every card with its status. Pick a kind and a section, or search by title or id. Ids, titles and status only, never card text."
+}

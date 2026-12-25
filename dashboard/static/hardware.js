@@ -17,13 +17,14 @@
     "network": SVG('<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>')
   };
   var SELF_MESSAGE = "You're on this machine. Launch from another device to test remote access.";
-  var current = null, bound = false;
+  var current = null, bound = false;   // Home is re-rendered on every visit; page-wide listeners bind once
 
   function icon(key) { return ICONS[key] || ICONS.server; }
-  function dotState(st) { if (!st || st.reachable == null) { return "grey"; } return st.reachable ? "green" : "red"; }
+  function dotState(st) { if (!st || st.reachable == null) { return "grey"; } return st.reachable || st.shares_ok ? "green" : "red"; }
   function statusText(st) {
     if (!st || st.reachable == null) { return "status unknown"; }
     if (st.reachable) { return "reachable, " + st.latency_ms + " ms"; }
+    if (st.shares_ok) { return "up: its shares read well (its own port does not answer this dashboard; on a Mac, check Local Network access)"; }
     return "unreachable" + (st.error ? " (" + st.error + ")" : "");
   }
 
@@ -88,7 +89,12 @@
   }
 
 
+
+
+
+  function answer(j) { return j && typeof j === "object" && !Array.isArray(j) && "ok" in j ? j : {ok: true, data: j}; }
   function mount(cardId, opts) {
+    opts = opts || {};
     var reg = null, status = {}, loading = null, menu = null, msgTimers = {};
     var card = function () { return document.getElementById(cardId); };
     var body = function () { var c = card(); return c && c.querySelector(".body"); };
@@ -119,7 +125,7 @@
       var d = dev(id), a = d && d.actions[i];
       if (!a) { return; }
       if (d.self) { showMsg(id, reg.self_message || SELF_MESSAGE, "warn", 10000); return; }
-      if (a.protocol === "https" && !reg.viewer_local) {
+      if (a.protocol === "https" && !reg.viewer_local) {   // viewer on another machine: its own browser opens the tab
         var w = window.open("", "_blank");
         if (w) { w.opener = null; w.location.href = a.url; showMsg(id, "Opened " + a.label + " in a new tab", "ok", 4000); }
         else { showMsg(id, "The browser blocked the new tab. Open " + a.url + " yourself.", "err", 15000); }
@@ -168,7 +174,7 @@
     }
 
     function reload() {
-      loading = getJson("/api/hardware/registry").then(function (j) {
+      loading = (typeof opts.registry === "function" ? Promise.resolve().then(opts.registry).then(answer) : getJson("/api/hardware/registry")).then(function (j) {
         if (!j.ok) { throw new Error(j.error || "registry error"); }
         reg = j.data;
         var b = body(); if (!b) { return; }
@@ -179,21 +185,21 @@
       return loading;
     }
     function poll() {
-      if (document.hidden) { return; }
+      if (document.hidden) { return; }   // paused while the tab is hidden; resumes on visibilitychange
       (loading || reload()).then(function () {
         if (!reg || !reg.devices.length) { return; }
-        return getJson("/api/hardware/status").then(function (j) {
-          if (!j.ok) { throw new Error(j.error); }
-          status = {}; j.data.forEach(function (s) { status[s.id] = s; });
+        return (typeof opts.status === "function" ? Promise.resolve().then(opts.status).then(answer) : getJson("/api/hardware/status")).then(function (j) {
+          if (!j.ok || !Array.isArray(j.data)) { throw new Error(j.error || "status is not a list"); }
+          status = {}; j.data.forEach(function (s) { if (s && s.id != null) { status[s.id] = s; } });
           paintStatus();
         });
-      }).catch(function () { status = {}; paintStatus(); });
+      }).catch(function () { status = {}; paintStatus(); });   // unknown: grey dots
     }
     if (current) { current.closeMenu(); }
     current = {reload: reload, poll: poll, closeMenu: closeMenu, onDocClick: onDocClick, card: card};
     if (!bound) {
       bound = true;
-      document.addEventListener("click", function (ev) { if (current) { current.onDocClick(ev); } }, true);
+      document.addEventListener("click", function (ev) { if (current) { current.onDocClick(ev); } }, true);   // capture: before the details panel handler
       document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && current) { current.closeMenu(); } });
       document.addEventListener("visibilitychange", function () { if (!document.hidden && current && current.card()) { current.poll(); } });
     }

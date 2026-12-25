@@ -1,7 +1,7 @@
 {
  "id": "scheduled-tasks",
  "title": "Scheduled tasks on this machine",
- "version": "1.0.0",
+ "version": "1.0.1",
  "page": "jobs",
  "tag": "internal",
  "size": {

@@ -21,7 +21,7 @@
     S.think = savedThink === "on" || savedThink === "off" ? savedThink : "auto";
     S.brain = window.localStorage.getItem("conuco.brain") !== "off";
   } catch (e) { S.think = "auto"; S.brain = true; }
-  function save(key, val) { try { window.localStorage.setItem(key, val); } catch (e) {  } }
+  function save(key, val) { try { window.localStorage.setItem(key, val); } catch (e) { /* storage off: the switch still works for this page */ } }
   function metaOf(m) {
     if (m.meta && typeof m.meta === "object") { return m.meta; }
     try { return JSON.parse(m.meta || "{}") || {}; } catch (e) { return {}; }
@@ -36,7 +36,7 @@
   }
   function label(m) { m = String(m || "alpha"); return m.charAt(0).toUpperCase() + m.slice(1); }
 
-  var C = null;
+  var C = null;   // the dashboard shell's console helpers (ctx.console, ctx.consoleStream); widgets make no network calls
   function hasRelay() { return !!(C && typeof C.console === "function" && typeof C.consoleStream === "function"); }
   function cget(path) { return C.console("GET", path); }
   function csend(method, path, body) { return C.console(method, path, body); }
@@ -171,7 +171,7 @@
       else if (ev.t === "error") { closed = true; reply.content += (reply.content ? "\n\n" : "") + ev.v; if (live) { live.textContent = reply.content; } }
       else if (ev.t === "done") { closed = true; ended = [ev.stats && ev.stats.tokens && ev.stats.tokens + " tokens", ev.stats && ev.stats.tps && ev.stats.tps + " tok/s", "thinking " + mode].filter(Boolean).join(", "); }
     }).then(function () {
-      if (!closed) {
+      if (!closed) {   // the stream ended without done or error: say so instead of passing a cut-off reply as complete
         reply.content += (reply.content ? "\n\n" : "") + "[Stopped before it finished. The reply above may be incomplete.]";
         if (live) { live.textContent = reply.content; }
         ended = "stopped early";
@@ -286,7 +286,7 @@
         if (el.nodeType === 1 && hasRelay()) { wire(el); }
         return;
       }
-      el.querySelector(".cc-strip").innerHTML = strip(c);
+      el.querySelector(".cc-strip").innerHTML = strip(c);           // refresh: strip plus the open list only
       if (!S.streaming && hasRelay()) {
         if (S.tab === "tasks") { loadTasks(el); } else if (S.tab === "activity") { loadActivity(el); } else { loadConvs(el); }
       }

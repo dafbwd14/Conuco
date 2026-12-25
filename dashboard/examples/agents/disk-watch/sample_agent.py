@@ -11,6 +11,7 @@ in your home directory, and it proposes a lesson when it sees space drop fast. O
 
 Standard library only. Writes under $CONUCO_HOME/agents/disk-watch (default ~/.conuco).
 """
+
 import argparse
 import ipaddress
 import json
@@ -53,14 +54,16 @@ def largest_folders(top, limit=10, max_entries=20000):
 def local_summary(endpoint, model, text):
     """One-line summary from a local OpenAI-compatible endpoint. Returns None on any failure."""
     url = loopback_url(endpoint)
-    body = json.dumps({"model": model, "messages": [{"role": "user", "content": "In one short sentence: " + text}],
-                       "max_tokens": 60}).encode()
-    req = urllib.request.Request(url + "/chat/completions", data=body,
-                                 headers={"Content-Type": "application/json"})
+    body = json.dumps(
+        {"model": model, "messages": [{"role": "user", "content": "In one short sentence: " + text}], "max_tokens": 60}
+    ).encode()
+    req = urllib.request.Request(url + "/chat/completions", data=body, headers={"Content-Type": "application/json"})
+
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **k):
-            return None                         # a redirect could point off this machine
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)   # no proxy: stay on this machine
+            return None  # a redirect could point off this machine
+
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)  # no proxy: stay on this machine
     try:
         with opener.open(req, timeout=30) as r:
             return json.loads(r.read(65536))["choices"][0]["message"]["content"].strip()[:300]
@@ -76,12 +79,12 @@ def loopback_url(endpoint):
     except ValueError as e:
         raise SystemExit("--model-endpoint is not a valid URL: %s" % e)
     if host == "localhost":
-        host = "127.0.0.1"                      # never resolve a name: pin the address
+        host = "127.0.0.1"  # never resolve a name: pin the address
     try:
         ok = ipaddress.ip_address(host or "").is_loopback
     except ValueError:
         ok = False
-    if u.scheme not in ("http", "https") or not ok or "@" in u.netloc:   # no user or sign-in in the URL
+    if u.scheme not in ("http", "https") or not ok or "@" in u.netloc:  # no user or sign-in in the URL
         raise SystemExit("--model-endpoint must be http(s) on this machine (127.0.0.1, ::1 or localhost)")
     netloc = ("[%s]" % host if ":" in host else host) + (":%d" % port if port else "")
     return urllib.parse.urlunsplit((u.scheme, netloc, u.path.rstrip("/"), "", ""))
@@ -99,44 +102,58 @@ def one_run(agent, args):
 
         prev = state.get("free")
         if prev is not None and prev - free >= 5:
-            agent.propose_lesson("l-%s-fast-drop" % datetime.now(timezone.utc).strftime("%Y%m%d%H%M"),
-                                 "Free space dropped %.1f points between runs" % (prev - free),
-                                 "Free space went from %s%% to %s%% on %s. Consider checking more often or warning "
-                                 "earlier." % (prev, free, args.path), evidence=[r.id], tags=["disk"])
+            agent.propose_lesson(
+                "l-%s-fast-drop" % datetime.now(timezone.utc).strftime("%Y%m%d%H%M"),
+                "Free space dropped %.1f points between runs" % (prev - free),
+                "Free space went from %s%% to %s%% on %s. Consider checking more often or warning "
+                "earlier." % (prev, free, args.path),
+                evidence=[r.id],
+                tags=["disk"],
+            )
             r.act("propose_lesson", "fast drop", detail="%.1f points" % (prev - free))
         state["free"] = free
         write_json(state_path, {"v": 1, "free": free, "at": now(), "pending": state.get("pending")})
 
         if args.model_endpoint:
-            r.act("check", "local model", detail="policy check", kind="read")   # a local model: nothing leaves this machine
-            s = local_summary(args.model_endpoint, args.model, r.summary)       # (this also checked the kill switch)
+            r.act(
+                "check", "local model", detail="policy check", kind="read"
+            )  # a local model: nothing leaves this machine
+            s = local_summary(args.model_endpoint, args.model, r.summary)  # (this also checked the kill switch)
             r.act("ask_local_model", args.model_endpoint, "ok" if s else "failed", s or "no answer")
 
         if free >= args.low:
             return
         report = os.path.join(agent.dir, "report.txt")
-        if agent.policy("irreversible") == "block":   # writing the report replaces the last one
+        if agent.policy("irreversible") == "block":  # writing the report replaces the last one
             raise Blocked("irreversible")
-        if state.get("pending"):           # an approval asked in an earlier run
+        if state.get("pending"):  # an approval asked in an earlier run
             decision = r.wait(state["pending"])
         else:
-            decision = r.ask("Write a disk report", "Free space is %s%% (warn below %s%%). Write the 10 largest "
-                             "folders in %s to %s?" % (free, args.low, os.path.expanduser("~"), report),
-                             {"kind": "write_file", "target": report}, risk="low", wait_s=args.wait)
-        state["pending"] = r.pending_approval if decision == "waiting" and not state.get("pending") else (
-            state.get("pending") if decision == "waiting" else None)
+            decision = r.ask(
+                "Write a disk report",
+                "Free space is %s%% (warn below %s%%). Write the 10 largest "
+                "folders in %s to %s?" % (free, args.low, os.path.expanduser("~"), report),
+                {"kind": "write_file", "target": report},
+                risk="low",
+                wait_s=args.wait,
+            )
+        state["pending"] = (
+            r.pending_approval
+            if decision == "waiting" and not state.get("pending")
+            else (state.get("pending") if decision == "waiting" else None)
+        )
         write_json(state_path, {"v": 1, "free": free, "at": now(), "pending": state["pending"]})
         if decision == "approve":
             r.act("scan", os.path.expanduser("~"), kind="read")
             rows = largest_folders(os.path.expanduser("~"))
-            r.act("check", report, detail="policy check before writing", kind="irreversible")   # approved above
-            fd, tmp = tempfile.mkstemp(dir=agent.dir, prefix=".report-", suffix=".tmp")   # random name, made exclusively
+            r.act("check", report, detail="policy check before writing", kind="irreversible")  # approved above
+            fd, tmp = tempfile.mkstemp(dir=agent.dir, prefix=".report-", suffix=".tmp")  # random name, made exclusively
             try:
                 with os.fdopen(fd, "w") as f:
                     f.write("Largest folders in your home directory, %s\n" % now())
                     for size, name in rows:
                         f.write("%10.1f MB  %s\n" % (size / 1e6, name))
-                if agent.stopped() or os.path.islink(report):   # checked again right before the report is published
+                if agent.stopped() or os.path.islink(report):  # checked again right before the report is published
                     raise Stopped()
                 os.replace(tmp, report)
             finally:
@@ -147,8 +164,10 @@ def one_run(agent, args):
         elif decision == "waiting":
             r.status, r.summary = "ok", r.summary + "; report waiting for approval"
         else:
-            r.status, r.summary = "skipped", r.summary + "; report %s" % ("rejected" if decision == "reject"
-                                                                            else "expired")
+            r.status, r.summary = (
+                "skipped",
+                r.summary + "; report %s" % ("rejected" if decision == "reject" else "expired"),
+            )
 
 
 def main():
@@ -158,16 +177,26 @@ def main():
     ap.add_argument("--path", default="/")
     ap.add_argument("--low", type=float, default=10.0, help="warn below this percent free")
     ap.add_argument("--wait", type=int, default=0, help="seconds to wait for an approval in this run")
-    ap.add_argument("--model-endpoint", default=os.environ.get("CONUCO_LOCAL_MODEL", ""),
-                    help="local OpenAI-compatible URL, e.g. http://127.0.0.1:11434/v1 (localhost only)")
+    ap.add_argument(
+        "--model-endpoint",
+        default=os.environ.get("CONUCO_LOCAL_MODEL", ""),
+        help="local OpenAI-compatible URL, e.g. http://127.0.0.1:11434/v1 (localhost only)",
+    )
     ap.add_argument("--model", default=os.environ.get("CONUCO_LOCAL_MODEL_NAME", "gemma4:12b"))
     args = ap.parse_args()
     if args.once:
         args.every = 0
     model = {"endpoint": args.model_endpoint, "name": args.model, "keyref": None} if args.model_endpoint else None
-    agent = Agent(AGENT_ID, name="Disk watch", description="Checks free disk space; asks before writing a report.",
-                  version=VERSION, model=model, jobs=[{"id": "check", "every_s": args.every or None}],
-                  tools=["disk:read", "home:read", "own-folder:write"], every_s=args.every or 300)
+    agent = Agent(
+        AGENT_ID,
+        name="Disk watch",
+        description="Checks free disk space; asks before writing a report.",
+        version=VERSION,
+        model=model,
+        jobs=[{"id": "check", "every_s": args.every or None}],
+        tools=["disk:read", "home:read", "own-folder:write"],
+        every_s=args.every or 300,
+    )
     while True:
         agent.heartbeat("ok", "running check")
         try:

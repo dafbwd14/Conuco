@@ -1,7 +1,5 @@
 #!/bin/bash
 # Conuco phone app access: the optional installer step (dashboard 1.41.0).
-# Owner 2026-11-23: "mobile access for the Conuco dashboard as a DEPLOY OPTION in the installer, so any phone or tablet
-# enrolled in the instance's own Headscale can run the dashboard like an app. No App Store or Play Store."
 #
 #   bash dashboard/mobile/phone-setup.sh [plan]   dry run (the default): print every step, change nothing
 #   bash dashboard/mobile/phone-setup.sh apply    make or reuse the instance CA and the dashboard certificate, save the
@@ -31,7 +29,7 @@ while [ $# -gt 0 ]; do
 done
 case "$MODE" in plan|apply|smoke|status|undo) ;; *) echo "usage: phone-setup.sh plan|apply|smoke|status|undo"; exit 2;; esac
 
-MH="${CONUCO_MOBILE_HOME:-$HOME/.conuco/mobile}"
+MH="${CONUCO_MOBILE_HOME:-${CONUCO_HOME:-$HOME/.conuco}/mobile}"
 CA_DIR="$MH/ca"; TLS_DIR="$MH/tls"; ENV_FILE="$MH/dashboard-mobile.env"; STATE="$MH/state.json"
 PORT=8773; ENROL_PORT=8778; GRAFANA_PORT=8779
 CA_DAYS=1826          # five years for the root
@@ -268,7 +266,7 @@ print(" ".join(i["src"]+"="+i["sizes"] for i in m["icons"]))' "$W/m" 2>/dev/null
   ok3=true; d3=""
   code=$(cc -o "$W/d" -w '%{http_code}' "https://$NAME:$PORT/api/data/freeze" 2>/dev/null || true)
   [ "$code" = 200 ] && grep -q '"ok": true' "$W/d" && d3="dashboard data over the tailnet: 200; " || { ok3=false; d3="dashboard data over the tailnet: HTTP $code; "; }
-  # All three phone ports (view, enrolment, Grafana) must be closed off the tailnet (Gemini review r1, M-07).
+  # All three phone ports (view, enrolment, Grafana) must be closed off the tailnet.
   for other in 127.0.0.1 $(lan_addresses); do
     open_ports=""
     for p in $PORT $ENROL_PORT $GRAFANA_PORT; do

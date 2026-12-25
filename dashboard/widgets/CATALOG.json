@@ -553,9 +553,26 @@
   "description": "How the local models connect to the other AIs, and how shadow mode runs."
  },
  {
+  "id": "app-packages",
+  "title": "Apps and add-ons",
+  "version": "1.0.0",
+  "page": "sites",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 5
+  },
+  "refresh_s": 60,
+  "data": [
+   "apps"
+  ],
+  "entry": "widget.js",
+  "description": "Packages in the apps folder (one conuco-manifest.json each): manifest and file-hash checks and each app's own status, counts first. Read only; nothing is loaded or run."
+ },
+ {
   "id": "approval-summary",
   "title": "Approval queue",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "page": "workbench-summary",
   "tag": "internal",
   "size": {
@@ -564,7 +581,8 @@
   },
   "refresh_s": 60,
   "data": [
-   "queue"
+   "queue",
+   "brief"
   ],
   "entry": "widget.js",
   "description": "Summary of QUEUE.md for the Workbench summary: how many items wait on Owner, how many are held, and the oldest waiting ones. Deciding stays on the Approval queue tab.",
@@ -603,7 +621,7 @@
    "dispositions"
   ],
   "entry": "widget.js",
-  "description": "The four labels on Farm behavior findings and use cases (UBA directive 4): how many carry each label, how many wait for one, what needs a look, the labels by detector, this week's tuning proposals and the nine-to-four Behavior Log map. Counts first; rows open in the details panel, five at most. Read only: a label is set on the home server with dispositions.py set.",
+  "description": "The four labels on Lab behavior findings and use cases (UBA directive 4): how many carry each label, how many wait for one, what needs a look, the labels by detector, this week's tuning proposals and the nine-to-four Behavior Log map. Counts first; rows open in the details panel, five at most. Read only: a label is set on this machine with dispositions.py set.",
   "pages": [
    "farm",
    "health-summary"
@@ -612,7 +630,7 @@
  {
   "id": "brain-board",
   "title": "Brain instrument board",
-  "version": "1.10.2",
+  "version": "1.11.2",
   "page": "brain",
   "pages": [
    "home",
@@ -632,6 +650,23 @@
    "brain_graph"
   ],
   "entry": "widget.js"
+ },
+ {
+  "id": "brain-browse",
+  "title": "Everything in the Brain",
+  "version": "1.0.1",
+  "page": "brain",
+  "tag": "internal",
+  "size": {
+   "w": 12,
+   "h": 9
+  },
+  "refresh_s": 3600,
+  "data": [
+   "brain_graph"
+  ],
+  "entry": "widget.js",
+  "description": "The whole internal Brain as a list you can page through: every note, every source (with why it is or is not in the index) and every card with its status. Pick a kind and a section, or search by title or id. Ids, titles and status only, never card text."
  },
  {
   "id": "brain-catalog",
@@ -772,7 +807,7 @@
  },
  {
   "id": "brain-status",
-  "title": "Farm Brain status",
+  "title": "Brain status",
   "version": "1.1.1",
   "page": "brain",
   "tag": "internal",
@@ -908,7 +943,7 @@
    "core_intake"
   ],
   "entry": "widget.js",
-  "description": "the owner's onboarding tool. Fill it in together, or send the customer the answers file and import what comes back. Builds one instance config file and the system admin panels from it; deploy only on a passing discovery.",
+  "description": "Owner's onboarding tool. Fill it in together, or send the customer the answers file and import what comes back. Builds one instance config file and the system admin panels from it; deploy only on a passing discovery.",
   "pages": [
    "intake"
   ]
@@ -1074,7 +1109,7 @@
    "killswitch"
   ],
   "entry": "widget.js",
-  "description": "One button stops everything the home server runs: runner actions (pushes, installs, commits, job starts) and every runner-managed launchd job. Jobs come back one at a time. Bots, email and cloud scheduled tasks are listed for the steps this switch cannot reach.",
+  "description": "One button stops everything this machine runs: runner actions (pushes, installs, commits, job starts) and every runner-managed launchd job. Jobs come back one at a time. Bots, email and cloud scheduled tasks are listed for the steps this switch cannot reach.",
   "pages": [
    "killswitch"
   ]
@@ -1141,7 +1176,7 @@
  },
  {
   "id": "metrics-grafana",
-  "title": "Shop metrics (Grafana)",
+  "title": "Metrics (Grafana)",
   "version": "1.2.0",
   "page": "status",
   "tag": "external",
@@ -1202,7 +1237,7 @@
  {
   "id": "release-pipeline",
   "title": "Release pipeline and outsites",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "page": "releases",
   "tag": "external",
   "size": {
@@ -1277,7 +1312,7 @@
  {
   "id": "scheduled-tasks",
   "title": "Scheduled tasks on this machine",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "page": "jobs",
   "tag": "internal",
   "size": {
@@ -1339,7 +1374,7 @@
  {
   "id": "site-control",
   "title": "Sites: health, versions and promotion",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "page": "sites",
   "tag": "internal",
   "size": {
@@ -1352,7 +1387,7 @@
    "deployments"
   ],
   "entry": "widget.js",
-  "description": "Admin control plane: the four sites, their running versions and Git promotion dev to pre-prod to prod."
+  "description": "Admin control plane: the four sites, their running versions, each lane's own status (status.json) and Git promotion dev to pre-prod to prod."
  },
  {
   "id": "suggestion-box",
@@ -1390,7 +1425,7 @@
  {
   "id": "updates",
   "title": "Updates",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "page": "updates",
   "tag": "internal",
   "size": {
@@ -1402,7 +1437,7 @@
    "updates"
   ],
   "entry": "widget.js",
-  "description": "Running version, release notice, channel, check day and maintenance window, and the rollback target. Nothing installs automatically.",
+  "description": "Running version, release notice, channel, check day and maintenance window, and the rollback target, and the newest published version (a daily check that can be turned off). Nothing installs automatically.",
   "pages": [
    "updates"
   ]
@@ -1430,7 +1465,7 @@
  {
   "id": "usage-cost",
   "title": "Usage and cost",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "page": "status",
   "tag": "external",
   "size": {
@@ -1441,7 +1476,8 @@
   "data": [
    "usage",
    "ollama",
-   "incidents"
+   "incidents",
+   "review_budget"
   ],
   "entry": "widget.js",
   "pages": [

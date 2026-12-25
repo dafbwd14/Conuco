@@ -9,7 +9,7 @@
 
 (function () {
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
-  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '" tabindex="0"'; };
+  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '" tabindex="0"'; };   // opens the shared details panel
   var LABELS = [
     { k: "Important", c: "red", why: "a real error or violation: keep and act on it" },
     { k: "Save for Later", c: "amber", why: "not enough evidence yet: revisit" },
@@ -18,7 +18,7 @@
   ];
   var colour = function (k) { for (var i = 0; i < LABELS.length; i++) { if (LABELS[i].k === k) return LABELS[i].c; } return "grey"; };
   var SET = "On the home server: dispositions.py set --log /mnt/DataDrive/behavior/dispositions.jsonl --kind finding --target ID --label LABEL --by NAME --reason TEXT (append-only; the last entry per target wins).";
-  var CHIPS = 6;
+  var CHIPS = 6;   // detector chips shown; the rest open from one chip (summary first)
   var n = function (v) { return typeof v === "number" && isFinite(v) ? v : 0; };
   var arr = function (v) { return Array.isArray(v) ? v : []; };
 
@@ -28,7 +28,7 @@
       var fmt = ctx && ctx.fmt ? ctx.fmt : function (t) { return String(t || ""); };
       var dot = function (c) { return ctx && ctx.state ? ctx.state(c) : ""; };
       if (!d || typeof d !== "object" || !d.labels) {
-        el.innerHTML = '<div class="ds-empty">Dispositions are not available on this view right now. They show on the home server and to a signed-in phone once a behavior backtest exists (DataDrive behavior/backtests/LAST.json).</div>';
+        el.innerHTML = '<div class="ds-empty">Dispositions are not available on this view right now. They show on this machine and to a signed-in phone once a behavior backtest exists (DataDrive behavior/backtests/LAST.json).</div>';
         return;
       }
       var total = n(d.total), wait = d.waiting || {}, bt = d.backtest || {};
@@ -62,7 +62,7 @@
         var who = i.member && String(i.text || "").indexOf(i.member) !== 0 ? i.member + ": " : "";
         return '<div class="sm-r"' + dt(itemSpec(i)) + ">" + dot(colour(i.label)) + '<span class="id">' + esc(i.label) + '</span><span class="tx">' + esc(who + (i.text || i.code || i.id)) +
           '</span><span class="why">' + esc(fmt(i.at)) + "</span></div>";
-      }).join("") + (n(att.count) > Math.min(max, attList.length) ? '<div class="ds-more">and ' + esc(n(att.count) - Math.min(max, attList.length)) + " more" + (ctx && ctx.compact ? ' on <a href="#farm">Farm</a>' : " in DataDrive") + "</div>" : "")
+      }).join("") + (n(att.count) > Math.min(max, attList.length) ? '<div class="ds-more">and ' + esc(n(att.count) - Math.min(max, attList.length)) + " more" + (ctx && ctx.compact ? ' on <a href="#farm">Lab</a>' : " in DataDrive") + "</div>" : "")
         : '<div class="sm-ok">' + dot("green") + "Nothing marked Important or Save for Later.</div>");
       if (ctx && ctx.compact) { el.innerHTML = tiles + needs; return; }
       var h = [tiles, needs];

@@ -17,7 +17,19 @@
       (s.host_runtime === "container" ? " <span class=\"w-muted\">container</span>" : "") + "</td>" +
       "<td>" + (h.up ? esc(h.version || "?") + " <span class=\"w-mono\">" + esc(h.commit || "") + "</span>" : "<span class=\"w-muted\">down</span>") + "</td>" +
       "<td><span class=\"w-mono\">" + esc(head.short || "") + "</span> <span class=\"w-muted\">" + esc(String(head.subject || "").slice(0, 70)) + "</span></td>" +
-      "<td><span class=\"w-dot w-" + st[0] + "\"></span>" + esc(st[1]) + "</td></tr>";
+      "<td><span class=\"w-dot w-" + st[0] + "\"></span>" + esc(st[1]) + "</td>" + laneCell(s.lane) + "</tr>";
+  }
+
+
+  var LANE = { ok: ["green", "OK"], degraded: ["amber", "Degraded"], down: ["red", "Down"], "not served yet": ["grey", "Older version"], unknown: ["grey", "Unknown"] };
+  function laneCell(l) {
+    l = l || {}; var st = LANE[l.state] || LANE.unknown, c = l.counts || {};
+    var tip = l.last_error || l.error || "";
+    var bits = [];
+    if (typeof c.feeds_failing === "number" && c.feeds_failing) { bits.push(c.feeds_failing + " feed" + (c.feeds_failing === 1 ? "" : "s") + " failing"); }
+    if (typeof l.waiting_on_owner === "number" && l.waiting_on_owner) { bits.push(l.waiting_on_owner + " waiting on you"); }
+    return "<td title=\"" + esc(tip) + "\"><span class=\"w-dot w-" + st[0] + "\"></span>" + esc(st[1]) +
+      (bits.length ? " <span class=\"w-muted\">" + esc(bits.join(", ")) + "</span>" : "") + "</td>";
   }
 
   function promoRow(p, labels) {
@@ -31,7 +43,7 @@
     var s = data.sites, d = data.deployments;
     if (!s) { el.innerHTML = "<div class=\"w-muted\">Site data not available here. The Sites page runs on the admin site (or dev and pre-prod for testing).</div>"; return; }
     var labels = {}; arr(s.sites).forEach(function (x) { labels[x.id] = x.label; });
-    var h = "<table class=\"w-table\"><tr><th>Site</th><th>Port</th><th>Branch</th><th>Running</th><th>Branch head</th><th>State</th></tr>" +
+    var h = "<table class=\"w-table\"><tr><th>Site</th><th>Port</th><th>Branch</th><th>Running</th><th>Branch head</th><th>State</th><th>Lane status</th></tr>" +
       arr(s.sites).map(siteRow).join("") + "</table>";
     h += "<div class=\"w-sub\">Promotion</div><div class=\"w-note\">Git is the only path to a site. Dev and pre-prod rebuild from their branch within two minutes of it moving, as containers built once per dashboard version (a promotion reuses the image the site before it ran); " +
       "prod rebuilds from its installer once the prod branch moves. A promotion runs only from dev to pre-prod and from pre-prod to prod.</div>";
@@ -39,6 +51,9 @@
     h += arr(s.promotions).map(function (p) { return promoRow(p, labels); }).join("");
     if (UI.msg) { h += "<div class=\"w-msg\">" + esc(UI.msg) + "</div>"; }
     var pr = d ? arr(d.promotions) : [];
+    if (pr.length && pr[0].status !== "ok" && pr[0].status !== "waiting" && pr[0].status !== "running") {   // 1.60.0: the runner's refusal is said at once, in words, not left as a red dot in a table
+      h += "<div class=\"w-msg\"><b>The last promotion did not happen.</b> The runner answered \"" + esc(pr[0].status || "failed") + "\"" + (pr[0].note || pr[0].err ? ": " + esc(pr[0].note || pr[0].err) : "") + ". No site changed.</div>";
+    }
     if (pr.length) {
       h += "<div class=\"w-sub\">Promotion requests</div><table class=\"w-table\"><tr><th>Request</th><th>State</th><th>Finished</th><th>Note</th></tr>" + pr.map(function (r) {
         var dotc = r.status === "ok" ? "green" : (r.status === "waiting" || r.status === "running") ? "amber" : "red";
@@ -68,7 +83,7 @@
       render(el, data, ctx);
       ctx.submit("site-promote", { from: b.getAttribute("data-from"), to: b.getAttribute("data-to"), card: UI.card }).then(function (r) {
         UI.busy = false;
-        UI.msg = r && r.ok ? "Request " + r.id + " is with the runner. Its result shows below once it runs." : "Not sent: " + ((r && r.error) || "the request failed");
+        UI.msg = r && r.ok ? "Request " + r.id + " is with the runner. Nothing has moved yet: the runner answers within about a minute and its answer shows here." : "Not sent: " + ((r && r.error) || "the request failed");
         render(el, data, ctx);
       }, function (e) { UI.busy = false; UI.msg = "Not sent: " + e; render(el, data, ctx); });
     };

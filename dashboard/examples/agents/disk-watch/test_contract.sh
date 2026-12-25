@@ -2,7 +2,8 @@
 # End-to-end test of the sample agent against the contract. Uses a throwaway CONUCO_HOME.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
-export CONUCO_HOME="$(mktemp -d)"
+CONUCO_HOME="$(mktemp -d)" || exit 1
+export CONUCO_HOME
 n_ok=0; n_bad=0
 ok() { if eval "$2"; then echo "PASS $1"; n_ok=$((n_ok+1)); else echo "FAIL $1"; n_bad=$((n_bad+1)); fi; }
 A="$CONUCO_HOME/agents/disk-watch"
@@ -37,7 +38,7 @@ echo '{"v": 1, "stopped": true, "at": "2026-11-20T23:45:00Z", "by": "admin"}' > 
 n_act="$(wc -l < "$A/activity.jsonl")"
 py --once
 ok "t9 kill switch: run ends skipped" '[ "$(end_status)" = skipped ]'
-ok "t10 kill switch: no new action taken" '[ "$(wc -l < "$A/activity.jsonl")" -eq "$n_act" ]'
+ok "t10 kill switch: no new action taken" "[ \"\$(wc -l < \"\$A/activity.jsonl\")\" -eq $((n_act)) ]"
 ok "t11 kill switch: heartbeat degraded" 'grep -q "\"degraded\"" "$A/heartbeat.json"'
 rm "$CONUCO_HOME/control/KILL.json"
 

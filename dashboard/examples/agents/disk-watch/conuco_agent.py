@@ -7,6 +7,7 @@ Import this from any Python agent:
     with a.run("check") as r:
         r.act("read", "/", kind="read")
 """
+
 import hashlib
 import json
 import os
@@ -20,10 +21,12 @@ __version__ = "0.1.0"
 V = 1
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 MAX_LINE = 8192
-MAX_FILE = 262144                       # contract rule 0: files over 256 KB are not read
+MAX_FILE = 262144  # contract rule 0: files over 256 KB are not read
 ROTATE_BYTES = 5 * 1024 * 1024
-SHAPE_RE = re.compile(r"(sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|xox[abp]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|"
-                       r"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?i:password|passwd|secret|token)\"?\s*[:=]\s*\"?[^\s\",}]{6,})")
+SHAPE_RE = re.compile(
+    r"(sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|xox[abp]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|"
+    r"-----BEGIN [A-Z ]*PRIVATE[ ]KEY-----|(?i:password|passwd|secret|token)\"?\s*[:=]\s*\"?[^\s\",}]{6,})"
+)
 
 
 def now(dt=None):
@@ -78,7 +81,7 @@ def write_json(path, obj):
     text = no_secrets(obj)
     if linked(path):
         raise ValueError("refusing to write through a link: " + path)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".", suffix=".tmp")   # random name, created exclusively
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".", suffix=".tmp")  # random name, created exclusively
     try:
         with os.fdopen(fd, "w") as f:
             f.write(text + "\n")
@@ -95,7 +98,7 @@ def _raw(path):
     """A file's bytes (up to the contract limit), or None when missing, linked, not a plain file or too big."""
     if linked(path):
         return None
-    try:   # non-blocking and no links: a pipe or device in its place is refused before any read
+    try:  # non-blocking and no links: a pipe or device in its place is refused before any read
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
     except OSError:
         return None
@@ -138,8 +141,15 @@ def append_line(path, obj):
 
 # Same flags and presets as the dashboard's Settings, Guardrails (conuco_core 1.39.1).
 FLOOR = {"sanitize_outbound": True, "sensitive_stays_local": True, "no_logins_to_bots": True}
-_FLAGS = ("approve_outbound", "approve_irreversible", "approve_new_automation", "local_model_only",
-          "cross_family_review", "log_every_action", "block_public_posting")
+_FLAGS = (
+    "approve_outbound",
+    "approve_irreversible",
+    "approve_new_automation",
+    "local_model_only",
+    "cross_family_review",
+    "log_every_action",
+    "block_public_posting",
+)
 PRESETS = {
     "low": dict(zip(_FLAGS, (True, True, False, False, False, True, False))),
     "medium": dict(zip(_FLAGS, (True, True, True, False, True, True, True))),
@@ -157,25 +167,45 @@ class Blocked(Exception):
 
 
 class Agent:
-    def __init__(self, agent_id, name=None, description="", version="0.1.0", model=None, jobs=None, tools=None,
-                 every_s=300, root=None):
+    def __init__(
+        self,
+        agent_id,
+        name=None,
+        description="",
+        version="0.1.0",
+        model=None,
+        jobs=None,
+        tools=None,
+        every_s=300,
+        root=None,
+    ):
         self.id = check_id(agent_id)
         self.root = root or home()
         self.dir = os.path.join(self.root, "agents", self.id)
         self.every_s = every_s
         self.tools = list(tools or [])
-        write_json(os.path.join(self.dir, "agent.json"), {
-            "v": V, "id": self.id, "name": name or self.id, "description": description, "version": version,
-            "model": model, "jobs": jobs or [], "tools": self.tools})
+        write_json(
+            os.path.join(self.dir, "agent.json"),
+            {
+                "v": V,
+                "id": self.id,
+                "name": name or self.id,
+                "description": description,
+                "version": version,
+                "model": model,
+                "jobs": jobs or [],
+                "tools": self.tools,
+            },
+        )
 
     # control
     def stopped(self):
         p = os.path.join(self.root, "control", "KILL.json")
         if not os.path.lexists(p):
-            return False                        # a missing file means not stopped
+            return False  # a missing file means not stopped
         k = read_json(p, None)
         if not (isinstance(k, dict) and k.get("v") == V and isinstance(k.get("stopped"), bool)):
-            return True                         # there but unreadable or not a v1 true/false: counts as stopped
+            return True  # there but unreadable or not a v1 true/false: counts as stopped
         return k["stopped"]
 
     def guardrails(self):
@@ -183,16 +213,18 @@ class Agent:
         works out the effective flags the same way the dashboard does. Missing or unreadable means High."""
         g = read_json(os.path.join(self.root, "core", "guardrails.json"), {})
         if not isinstance(g, dict):
-            g = {}                              # unreadable or the wrong shape: High
+            g = {}  # unreadable or the wrong shape: High
         p = g.get("preset")
-        preset = p if isinstance(p, str) and p in PRESETS else "high"   # anything else, even a list or object, means High
+        preset = (
+            p if isinstance(p, str) and p in PRESETS else "high"
+        )  # anything else, even a list or object, means High
         eff = dict(PRESETS[preset])
         custom = g.get("custom") if isinstance(g.get("custom"), dict) else {}
         for k, v in custom.items():
-            if k in eff and v is True:          # custom can only tighten
+            if k in eff and v is True:  # custom can only tighten
                 eff[k] = True
         saved = g.get("effective") if isinstance(g.get("effective"), dict) else {}
-        for k, v in saved.items():              # the dashboard's own result can only tighten too, never loosen
+        for k, v in saved.items():  # the dashboard's own result can only tighten too, never loosen
             if k in eff and v is True:
                 eff[k] = True
         eff.update(FLOOR)
@@ -219,17 +251,28 @@ class Agent:
     def heartbeat(self, state="ok", note=""):
         if self.stopped():
             state, note = "degraded", "kill switch on"
-        write_json(os.path.join(self.dir, "heartbeat.json"),
-                   {"v": V, "at": now(), "state": state, "note": note, "every_s": self.every_s})
+        write_json(
+            os.path.join(self.dir, "heartbeat.json"),
+            {"v": V, "at": now(), "state": state, "note": note, "every_s": self.every_s},
+        )
 
     def run(self, job):
         return Run(self, check_id(job))
 
     def propose_lesson(self, lesson_id, title, body, evidence=None, tags=None):
         check_id(lesson_id)
-        write_json(os.path.join(self.dir, "lessons", "pending", lesson_id + ".json"), {
-            "v": V, "id": lesson_id, "created": now(), "title": title, "body": body,
-            "evidence": evidence or [], "tags": tags or []})
+        write_json(
+            os.path.join(self.dir, "lessons", "pending", lesson_id + ".json"),
+            {
+                "v": V,
+                "id": lesson_id,
+                "created": now(),
+                "title": title,
+                "body": body,
+                "evidence": evidence or [],
+                "tags": tags or [],
+            },
+        )
 
     def adopted_lessons(self):
         d = os.path.join(self.dir, "lessons", "adopted")
@@ -263,8 +306,15 @@ class Run:
             self.status, self.summary = "stopped", "kill switch on"
         elif et is not None:
             self.status, self.summary = "failed", self.summary or ("%s: %s" % (et.__name__, ev))[:500]
-        end = {"v": V, "run": self.id, "job": self.job, "at": now(), "event": "end", "status": self.status,
-               "summary": self.summary}
+        end = {
+            "v": V,
+            "run": self.id,
+            "job": self.job,
+            "at": now(),
+            "event": "end",
+            "status": self.status,
+            "summary": self.summary,
+        }
         if self.next_run:
             end["next_run"] = self.next_run
         append_line(self.runs, end)
@@ -287,8 +337,18 @@ class Run:
         return "done"
 
     def _log(self, action, target, result, detail):
-        append_line(self.activity, {"v": V, "at": now(), "run": self.id, "action": action, "target": target,
-                                    "result": result, "detail": detail})
+        append_line(
+            self.activity,
+            {
+                "v": V,
+                "at": now(),
+                "run": self.id,
+                "action": action,
+                "target": target,
+                "result": result,
+                "detail": detail,
+            },
+        )
 
     def ask(self, title, detail, action, risk="low", ttl_s=86400, wait_s=0, poll_s=5):
         """Ask for approval. Returns 'approve', 'reject', 'expired' or 'waiting' (when wait_s runs out first)."""
@@ -296,8 +356,20 @@ class Run:
         created = datetime.now(timezone.utc)
         expires = created + timedelta(seconds=ttl_s)
         pending = os.path.join(self.agent.dir, "approvals", "pending", aid + ".json")
-        write_json(pending, {"v": V, "id": aid, "created": now(created), "run": self.id, "title": title,
-                             "detail": detail, "risk": risk, "expires": now(expires), "action": action})
+        write_json(
+            pending,
+            {
+                "v": V,
+                "id": aid,
+                "created": now(created),
+                "run": self.id,
+                "title": title,
+                "detail": detail,
+                "risk": risk,
+                "expires": now(expires),
+                "action": action,
+            },
+        )
         self._log("ask", aid, "ok", title)
         self.pending_approval = aid
         return self.wait(aid, wait_s, poll_s)
@@ -312,23 +384,34 @@ class Run:
             p = None
         ok = isinstance(p, dict) and p.get("v") == V and p.get("id") == aid
         exp, created = (_when(p.get("expires")), _when(p.get("created"))) if ok else (None, None)
-        if not (exp and created and created < exp):   # no valid request of ours: nothing can approve it
-            self._log("decision", aid, "blocked", "request missing or without valid created and expires times, treated as reject")
+        if not (exp and created and created < exp):  # no valid request of ours: nothing can approve it
+            self._log(
+                "decision",
+                aid,
+                "blocked",
+                "request missing or without valid created and expires times, treated as reject",
+            )
             return "expired"
         rev = hashlib.sha256(raw).hexdigest()[:16]
         deadline = time.monotonic() + wait_s
         while True:
             if self.agent.stopped():
                 raise Stopped()
-            if _raw(pending) != raw:            # replaced, removed or unreadable: an answer may be to something else
+            if _raw(pending) != raw:  # replaced, removed or unreadable: an answer may be to something else
                 self._log("decision", aid, "blocked", "the request file changed while waiting, treated as reject")
                 return "expired"
             d = read_json(decided)
             dat = _when(d.get("at")) if isinstance(d, dict) else None
-            if not (isinstance(d, dict) and d.get("v") == V and d.get("id") == aid and dat and d.get("rev") == rev
-                    and d.get("decision") in ("approve", "reject")):
-                d = None                        # not a complete answer to this request: ignore it
-            elif dat > exp or created - dat > timedelta(minutes=5):   # compared as a difference: never overflows
+            if not (
+                isinstance(d, dict)
+                and d.get("v") == V
+                and d.get("id") == aid
+                and dat
+                and d.get("rev") == rev
+                and d.get("decision") in ("approve", "reject")
+            ):
+                d = None  # not a complete answer to this request: ignore it
+            elif dat > exp or created - dat > timedelta(minutes=5):  # compared as a difference: never overflows
                 self._log("decision", aid, "ok", "answered outside the request window, treated as reject")
                 return "expired"
             if d:

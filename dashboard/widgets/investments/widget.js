@@ -10,12 +10,12 @@
 (function () {
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var arr = function (x) { return Array.isArray(x) ? x : []; };
-  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };
+  var dt = function (o) { return ' data-dt="' + esc(JSON.stringify(o)) + '"'; };   // opens the shared details panel
   var money = function (v) { return v == null || isNaN(+v) ? "n/a" : (+v).toLocaleString("en-US", { style: "currency", currency: "USD" }); };
   var qtyf = function (v) { return v == null ? "" : (+v).toLocaleString("en-US", { maximumFractionDigits: 4 }); };
   var pctf = function (v, d) { return v == null || isNaN(+v) ? "n/a" : (+v).toFixed(d == null ? 1 : d) + "%"; };
   var chg = function (v) { return v == null || isNaN(+v) ? "n/a" : (+v > 0 ? "+" : "") + (+v).toFixed(2) + "%"; };
-  var UI = { view: "inv", open: {}, full: false };
+  var UI = { view: "inv", open: {}, full: false };   // 1.14.2: opens as a summary card; click for all the data (Owner 13:00 ET)
 
   function spark(points, w, h) {
     if (!points || points.length < 2) { return ""; }
@@ -34,7 +34,9 @@
   function header(h) {
     var c = h.concentration || {}, lc = c.largest_company, hist = history(h);
     var moved = h.total_csv && h.total ? h.total - h.total_csv : 0;
-    return '<div class="iv-top"><div class="iv-total"><div class="iv-tl">Portfolio total</div><div class="iv-tv">' + money(h.total) + "</div>" +
+    var dropAge = /^\d{4}-\d{2}-\d{2}/.test(String(h.as_of || "")) ? Math.floor((Date.now() - new Date(String(h.as_of).slice(0, 10) + "T12:00:00").getTime()) / 86400000) : 0;
+    var old = dropAge > 14 ? '<div class="w-msg">The holdings file is from ' + esc(String(h.as_of).slice(0, 10)) + ", " + dropAge + " days ago. Prices are current; what is held is not, until a new file is dropped.</div>" : "";   // 1.65.0
+    return old + '<div class="iv-top"><div class="iv-total"><div class="iv-tl">Portfolio total</div><div class="iv-tv">' + money(h.total) + "</div>" +
       '<div class="iv-td">' + esc(h.symbols) + " investments across " + arr(h.accounts).length + " accounts · drop " + esc(h.as_of || "") +
       (moved ? ' · <span class="' + (moved >= 0 ? "iv-up" : "iv-down") + '">' + (moved >= 0 ? "+" : "") + money(moved) + "</span> since the CSV" : "") + "</div>" +
       (hist.length > 1 ? '<div class="iv-hist">' + spark(hist, 180, 34) + '<span class="w-muted">' + hist.length + " drops</span></div>" : "") + "</div>" +

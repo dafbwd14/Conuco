@@ -16,6 +16,7 @@ pass
 
 
 
+
 import base64
 import hashlib
 import hmac
@@ -41,9 +42,21 @@ FAILS_PER_NAME = 5
 FAILS_PER_ADDR = 20
 COOKIE = "conuco_session"
 
-OPEN_PATHS = frozenset(("/login", "/healthz", "/static/login.js", "/static/login.css", "/static/tokens.css",
-                        "/static/favicon.svg", "/static/logo-mark.svg", "/api/auth/state", "/api/auth/login",
-                        "/api/auth/setup"))
+OPEN_PATHS = frozenset(
+    (
+        "/login",
+        "/healthz",
+        "/conuco/status.json",
+        "/static/login.js",
+        "/static/login.css",
+        "/static/tokens.css",
+        "/static/favicon.svg",
+        "/static/logo-mark.svg",
+        "/api/auth/state",
+        "/api/auth/login",
+        "/api/auth/setup",
+    )
+)
 
 
 def enabled(edition):
@@ -56,7 +69,8 @@ def enabled(edition):
 
 
 def accounts_path():
-    return os.path.expanduser(os.environ.get("CONUCO_ACCOUNTS") or "~/.conuco/accounts.json")
+    home = os.environ.get("CONUCO_HOME") or "~/.conuco"
+    return os.path.abspath(os.path.expanduser(os.environ.get("CONUCO_ACCOUNTS") or os.path.join(home, "accounts.json")))
 
 
 def hash_password(password, salt=None, iterations=ITERATIONS):
@@ -140,12 +154,16 @@ class Store:
         return not self.accounts()
 
     def public(self):
-        return [{"name": n, "role": a.get("role"), "created": a.get("created")} for n, a in sorted(self.accounts().items())]
+        return [
+            {"name": n, "role": a.get("role"), "created": a.get("created")} for n, a in sorted(self.accounts().items())
+        ]
 
     def add(self, name, password, role, first=False):
         name = (name or "").strip().lower()
         if not NAME_RE.match(name):
-            raise ValueError("an account name is 2 to 32 of a-z, 0-9, dot, dash and underscore, starting with a letter or digit")
+            raise ValueError(
+                "an account name is 2 to 32 of a-z, 0-9, dot, dash and underscore, starting with a letter or digit"
+            )
         if role not in ROLES:
             raise ValueError("role must be owner, admin or viewer")
         why = check_password_rules(name, password)
@@ -159,8 +177,11 @@ class Store:
                 raise ValueError("the first account must be an owner")
             if name in data["accounts"]:
                 raise ValueError("that account already exists")
-            data["accounts"][name] = {"role": role, "hash": hash_password(password),
-                                      "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            data["accounts"][name] = {
+                "role": role,
+                "hash": hash_password(password),
+                "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }
             self._write(data)
 
     def remove(self, name):
@@ -270,7 +291,12 @@ def cookie_token(headers):
 
 def set_cookie(token, max_age=SESSION_MAX_S, secure=False):
 
-    return "%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d%s" % (COOKIE, token, max_age, "; Secure" if secure else "")
+    return "%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d%s" % (
+        COOKIE,
+        token,
+        max_age,
+        "; Secure" if secure else "",
+    )
 
 
 class Gate:
@@ -303,9 +329,18 @@ class Gate:
         if path == "/login" and method == "GET":
             return h.file(h.static_dir(), "login.html") or True
         if path == "/api/auth/state" and method == "GET":
-            h.send(200, {"ok": True, "setup_needed": self.store.empty(), "setup_here": self.is_local(ip),
-                         "signed_in": bool(sess), "name": sess and sess["name"], "role": sess and sess["role"],
-                         "label": "System admin" if self.single and sess and sess["role"] == "owner" else None})
+            h.send(
+                200,
+                {
+                    "ok": True,
+                    "setup_needed": self.store.empty(),
+                    "setup_here": self.is_local(ip),
+                    "signed_in": bool(sess),
+                    "name": sess and sess["name"],
+                    "role": sess and sess["role"],
+                    "label": "System admin" if self.single and sess and sess["role"] == "owner" else None,
+                },
+            )
             return True
         if path == "/api/auth/login" and method == "POST":
             if not self._write_ok(h):
@@ -380,14 +415,28 @@ class Gate:
             h.send(200, {"ok": True})
             return True
         if path == "/api/auth/me" and method == "GET":
-            h.send(200, {"ok": True, "data": {"name": sess["name"], "role": sess["role"], "single": self.single,
-                                              "min_password": MIN_PW_LEN,
-                                              "session_hours": SESSION_MAX_S // 3600, "idle_hours": SESSION_IDLE_S // 3600}})
+            h.send(
+                200,
+                {
+                    "ok": True,
+                    "data": {
+                        "name": sess["name"],
+                        "role": sess["role"],
+                        "single": self.single,
+                        "min_password": MIN_PW_LEN,
+                        "session_hours": SESSION_MAX_S // 3600,
+                        "idle_hours": SESSION_IDLE_S // 3600,
+                    },
+                },
+            )
             return True
         if path == "/api/auth/accounts":
             return self._accounts(h, method, sess)
-        if method in ("POST", "DELETE") and sess["role"] not in WRITE_ROLES and \
-                not (method == "POST" and path in READ_ONLY_POSTS):
+        if (
+            method in ("POST", "DELETE")
+            and sess["role"] not in WRITE_ROLES
+            and not (method == "POST" and path in READ_ONLY_POSTS)
+        ):
             h.send(403, {"ok": False, "error": "this account can read only (viewer)"})
             return True
         return False
@@ -427,8 +476,13 @@ class Gate:
             h.send(403, {"ok": False, "error": "only an owner manages accounts"})
             return True
         if method == "GET":
-            h.send(200, {"ok": True, "data": {"accounts": self.store.public(), "roles": list(ROLES),
-                                                "min_password": MIN_PW_LEN}})
+            h.send(
+                200,
+                {
+                    "ok": True,
+                    "data": {"accounts": self.store.public(), "roles": list(ROLES), "min_password": MIN_PW_LEN},
+                },
+            )
             return True
         if method != "POST" or not self._write_ok(h):
             h.send(403, {"ok": False, "error": "forbidden"})

@@ -5,7 +5,7 @@
 (function () {
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var arr = function (x) { return Array.isArray(x) ? x : []; };
-  var editing = function (el) {
+  var editing = function (el) {   // do not redraw over what someone is typing
     var ae = typeof document !== "undefined" ? document.activeElement : null;
     return !!(ae && el.innerHTML && el.contains && el.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
   };
@@ -18,7 +18,7 @@
       if (!o) { el.innerHTML = "<div class=\"w-muted\">The sign-in checklist is on the admin site.</div>"; return; }
       if (editing(el)) { return; }
       var ps = arr(o.providers), done = ps.filter(function (p) { return p.state === "signed in"; }).length;
-      var h = "<ul class=\"w-note\">" + arr(o.rules).map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" +
+      var h = "<p class=\"w-note\">This page is only for sign-ins.</p><ul class=\"w-note\">" + arr(o.rules).map(function (r) { return "<li>" + esc(r) + "</li>"; }).join("") + "</ul>" +
         "<div class=\"w-row\"><b>" + done + " of " + ps.length + " signed in</b></div><table class=\"w-table\"><tr><th>Step</th><th>Provider</th><th>How</th><th>State</th><th>Plan</th><th></th></tr>";
       h += ps.map(function (p, i) {
         var e = UI.edit[p.id] || { state: p.state, plan: p.plan || "" };

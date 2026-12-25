@@ -17,7 +17,7 @@
   var arr = function (x) { return Array.isArray(x) ? x : []; };
   var THREE_URL = "/widgets/brain-board/vendor/three/three.module.js";
   var threeP = null;
-  function loadThree() {
+  function loadThree() {   // a module script, fetched once and only on the first entry
     if (!threeP) { threeP = import(THREE_URL).catch(function (e) { threeP = null; throw e; }); }
     return threeP;
   }
@@ -38,12 +38,12 @@
 
   var FX = 499, FY = 292;
   function fan(x, y) { return Math.atan2((x - FX) / 425, Math.max(0.01, (FY - y) / 150)); }
-  function domePos(x, y, k, lo, hi) {
+  function domePos(x, y, k, lo, hi) {   // lo, hi: the fan's own extent, so the crown closes the circle with no empty sky behind
     var u = (x - FX) / 425, v = (FY - y) / 150, ang = fan(x, y), q = Math.min(1.25, Math.hypot(u, v));
     if (lo == null || !(hi > lo)) { lo = -Math.PI / 2; hi = Math.PI / 2; }
-    var az = ((ang - lo) / (hi - lo) * 2 - 1) * Math.PI * 0.96;
-    var h = Math.max(0, Math.min(1, (276 - y) / 272)), el = (-12 + 84 * Math.pow(h, 0.8) + 10 * (hash(y + k, x) - 0.5)) * Math.PI / 180;
-    var r = 78 + 70 * q + 100 * hash(x + k, y - k);
+    var az = ((ang - lo) / (hi - lo) * 2 - 1) * Math.PI * 0.96;                     // the fan opens to the whole circle, a small seam behind
+    var h = Math.max(0, Math.min(1, (276 - y) / 272)), el = (-12 + 84 * Math.pow(h, 0.8) + 10 * (hash(y + k, x) - 0.5)) * Math.PI / 180;   // low twigs near the horizon, the top of the crown overhead
+    var r = 78 + 70 * q + 100 * hash(x + k, y - k);                                  // a deep crown: the lights fill a volume you can fly through
     return { x: r * Math.cos(el) * Math.sin(az), y: r * Math.sin(el), z: -r * Math.cos(el) * Math.cos(az), az: az, el: el, r: r };
   }
 
@@ -87,7 +87,7 @@
     function close() {
       if (!alive) { return; }
       alive = false; if (raf) { cancelAnimationFrame(raf); }
-      cleanup.forEach(function (f) { try { f(); } catch (e) {  } });
+      cleanup.forEach(function (f) { try { f(); } catch (e) { /* gone */ } });
       if (api && api.dispose) { api.dispose(); }
       document.documentElement.style.overflow = prevOverflow;
       if (root.parentNode) { root.parentNode.removeChild(root); }
@@ -95,19 +95,19 @@
 
       function shown(el) { return !!(el && el.isConnected && el.getClientRects().length); }
       var to = shown(back) ? back : (shown(opts.focusBack) ? opts.focusBack : null);
-      if (to && typeof to.focus === "function") { try { to.focus(); } catch (e) {  } }
+      if (to && typeof to.focus === "function") { try { to.focus(); } catch (e) { /* gone */ } }
       if (opts.onClose) { opts.onClose(); }
 
-      try { document.dispatchEvent(new CustomEvent("conuco-canopy3d", { detail: { open: false } })); } catch (e) {  }
+      try { document.dispatchEvent(new CustomEvent("conuco-canopy3d", { detail: { open: false } })); } catch (e) { /* old browser */ }
     }
     on(root.querySelector(".cn3d-x"), "click", close);
-    on(root, "keydown", function (ev) {
+    on(root, "keydown", function (ev) {   // Tab stays inside the 3D view while it is open
       if (ev.key !== "Tab") { return; }
       var f = Array.prototype.filter.call(root.querySelectorAll("canvas, button"), function (x) { return !x.disabled && x.getClientRects().length > 0; }); if (!f.length) { return; }
       var i = f.indexOf(document.activeElement), j = ev.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i < 0 || i === f.length - 1 ? 0 : i + 1);
       ev.preventDefault(); f[j].focus();
     });
-    on(window, "keydown", function (ev) {
+    on(window, "keydown", function (ev) {   // capture, so a details card open on top closes first and the canopy stays
       if (ev.key !== "Escape" || !alive || ev.defaultPrevented || document.querySelector(".dt-modal:not(.hidden)")) { return; }
       ev.preventDefault(); close();
     }, true);
@@ -194,7 +194,7 @@
           var a = hash(i, j + 1) * 6.283, b = hash(j + 3, i) * 2 - 1, r = 7 + 22 * hash(i + j, 7), kk = Math.sqrt(1 - b * b);
           gp.push(L.p3.x + r * kk * Math.cos(a), L.p3.y + r * b, L.p3.z + r * kk * Math.sin(a)); gcl.push(tmp.r, tmp.g, tmp.b); gs.push(40 + 72 * hash(i, j + 11));
         }
-        for (var dI = 0; dI < 2; dI++) {
+        for (var dI = 0; dI < 2; dI++) {   // dust: tiny grains scattered wider around each light
           var a2 = hash(i, dI + 21) * 6.283, b2 = hash(dI + 23, i) * 2 - 1, r2 = 10 + 55 * hash(i + dI, 27), k2 = Math.sqrt(1 - b2 * b2);
           gp.push(L.p3.x + r2 * k2 * Math.cos(a2), L.p3.y + r2 * b2, L.p3.z + r2 * k2 * Math.sin(a2)); gcl.push(tmp.r * 0.8, tmp.g * 0.8, tmp.b * 0.8); gs.push(-1);
         }
@@ -220,7 +220,7 @@
       var gold = new THREE.Color("#d9a54e"), limbs = new THREE.Group(); scene.add(limbs);
       var fork = new THREE.Vector3(0, -84, 0), foot = new THREE.Vector3(0, -300, 0);
       var WP = [], WN = [], WC = [], WU = [], WI = [], wv = 0, nrm = new THREE.Vector3();
-      function taper(curve, r0, r1, c0, c1, segs, rad, len0) {
+      function taper(curve, r0, r1, c0, c1, segs, rad, len0) {   // a tube that narrows from r0 to r1 and shades from c0 to c1; returns the path length at its end
         var F = curve.computeFrenetFrames(segs, false), base = wv, total = curve.getLength();
         for (var i = 0; i <= segs; i++) {
           var t = i / segs, P = curve.getPointAt(t), r = r0 + (r1 - r0) * Math.pow(t, 0.8);
@@ -231,20 +231,20 @@
             WP.push(P.x + r * nrm.x, P.y + r * nrm.y, P.z + r * nrm.z); WN.push(nrm.x, nrm.y, nrm.z); WC.push(tmp.r, tmp.g, tmp.b); WU.push(j / rad, len0 + total * t, r); wv++;
           }
         }
-        var T = F.tangents[segs], E = curve.getPointAt(1), tipR = r1 * 0.9;
+        var T = F.tangents[segs], E = curve.getPointAt(1), tipR = r1 * 0.9;   // a rounded, closed end: no open pipes
         tmp.copy(c1);
         for (j = 0; j <= rad; j++) { WP.push(E.x + T.x * tipR, E.y + T.y * tipR, E.z + T.z * tipR); WN.push(T.x, T.y, T.z); WC.push(tmp.r, tmp.g, tmp.b); WU.push(j / rad, len0 + total, r1 * 0.5); wv++; }
         for (i = 0; i < segs + 1; i++) { for (j = 0; j < rad; j++) { var A = base + i * (rad + 1) + j, B = A + rad + 1; WI.push(A, B, A + 1, B, B + 1, A + 1); } }
         return len0 + total;
       }
-      function arc(a, b, lift, out, twist) {
+      function arc(a, b, lift, out, twist) {   // a limb's curve: it leaves its parent, swings outward and up, and reaches its end
         var m = a.clone().lerp(b, 0.5), o = b.clone().sub(a), l = o.length(); o.y = 0; o.multiplyScalar(out);
         m.add(o).add(new THREE.Vector3(0, lift, 0));
-        if (twist) { m.add(new THREE.Vector3((hash(twist, 1) - 0.5) * l * 0.3, (hash(twist, 2) - 0.5) * l * 0.3, (hash(twist, 3) - 0.5) * l * 0.3)); }
+        if (twist) { m.add(new THREE.Vector3((hash(twist, 1) - 0.5) * l * 0.3, (hash(twist, 2) - 0.5) * l * 0.3, (hash(twist, 3) - 0.5) * l * 0.3)); }   // no two twigs bend alike
         return new THREE.QuadraticBezierCurve3(a.clone(), m, b.clone());
       }
       var FP = [], FC = [], leafC = new THREE.Color(), fq0 = new THREE.Vector3(), fq1 = new THREE.Vector3();
-      function thread(curve, c0, c1, seg) {
+      function thread(curve, c0, c1, seg) {   // a filament: a hair of light, seen only from near
         for (var k = 0; k < seg; k++) {
           curve.getPoint(k / seg, fq0); curve.getPoint((k + 1) / seg, fq1); FP.push(fq0.x, fq0.y, fq0.z, fq1.x, fq1.y, fq1.z);
           tmp.copy(c0).lerp(c1, k / seg); FC.push(tmp.r, tmp.g, tmp.b); tmp.copy(c0).lerp(c1, (k + 1) / seg); FC.push(tmp.r, tmp.g, tmp.b);
@@ -261,18 +261,18 @@
       }
       var withL = M.classes.filter(function (c) { return c.leaves.length; }), seen = {}, groups = [];
       arr(M.fams).forEach(function (f) { var cs = arr(f.cs).filter(function (c) { return c.leaves.length; }); cs.forEach(function (c) { seen[c.id] = 1; }); if (cs.length) { groups.push(cs); } });
-      withL.forEach(function (c) { if (!seen[c.id]) { groups.push([c]); } });
+      withL.forEach(function (c) { if (!seen[c.id]) { groups.push([c]); } });   // a section in no group gets its own bough
       var big = 1; withL.forEach(function (c) { big = Math.max(big, c.leaves.length); });
       groups.forEach(function (cs, gi) {
         var all = []; cs.forEach(function (c) { all = all.concat(c.leaves); });
         var mF = mean(all), out = mF.clone().setY(0); if (out.lengthSq() < 1) { out.set(Math.cos(gi * 2.1), 0, Math.sin(gi * 2.1)); } out.normalize();
         var gShare = Math.sqrt(all.length / total), bStart = fork.clone().add(new THREE.Vector3(0, -6 - 9 * gi, 0)).addScaledVector(out, 6);
-        var bEnd = mF.clone().multiplyScalar(0.4); bEnd.y = Math.min(bEnd.y, 6) - 14 + 6 * gi;
+        var bEnd = mF.clone().multiplyScalar(0.4); bEnd.y = Math.min(bEnd.y, 6) - 14 + 6 * gi;   // boughs spread below the start point, so the heart of the crown stays open
         var rb0 = 3.4 + 4.2 * gShare, rb1 = rb0 * 0.62, bough = arc(bStart, bEnd, -10, 0.3, 0), boughLen = bough.getLength();
         taper(bough, rb0, rb1, gold, gold, 30, 16, trunkLen);
         cs.slice().sort(function (a, b) { return b.leaves.length - a.leaves.length; }).forEach(function (c, ci) {
           var m = mean(c.leaves), qcol = new THREE.Color(safeCol(c.col)), share = Math.sqrt(c.leaves.length / big);
-          var bt = cs.length > 1 ? 1 - 0.42 * ci / (cs.length - 1) : 1;
+          var bt = cs.length > 1 ? 1 - 0.42 * ci / (cs.length - 1) : 1;   // the biggest section carries on from the bough's end, the rest leave it earlier
           var start = bough.getPointAt(bt), tip0 = m.clone().multiplyScalar(0.6), l0 = trunkLen + boughLen * bt;
           var r0 = bt === 1 ? rb1 : Math.min(rb1 * 0.85, 1.3 + 2.4 * share), r1 = Math.max(0.5, Math.min(r0 * 0.45, 0.6 + 1.0 * share)), limb = arc(start, tip0, 9, 0.16, 0), limbLen = limb.getLength();
           taper(limb, r0, r1, gold, gold.clone().lerp(qcol, 0.35), 26, 12, l0);
@@ -285,7 +285,7 @@
             taper(branch, br, 0.12, gold.clone().lerp(qcol, 0.35), gold.clone().lerp(qc, 0.6), 18, 8, l1);
             var S = Q.slice().sort(function (a, b) { return Math.atan2(a.p3.x, a.p3.z) - Math.atan2(b.p3.x, b.p3.z) || a.p3.y - b.p3.y; });
             var per = Math.max(3, Math.min(10, Math.round(Math.sqrt(S.length))));
-            for (var g = 0; g < S.length; g += per) {
+            for (var g = 0; g < S.length; g += per) {   // 1.11.2: past the branch there is no wood, only filaments of light to each cluster of leaves and each leaf
               var grp = S.slice(g, g + per), node = mean(grp).multiplyScalar(0.94).lerp(d, 0.25), cS = gold.clone().lerp(qc, 0.8);
               var st = 0.6 + 0.4 * hash(g, qi), sFrom = branch.getPointAt(st);
               thread(arc(sFrom, node, 2.5, 0.08, g + 7 * qi + 1), gold.clone().lerp(qc, 0.6), cS, 6);
@@ -303,19 +303,19 @@
         vertexShader: "attribute vec3 grain; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec3 vG; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; vC = color; vG = grain; gl_Position = projectionMatrix * mv; }",
         fragmentShader: "uniform float time; uniform float flow; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying vec3 vG;" +
           "void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); float dist = length(vV);" +
-          " float ridges = floor(clamp(vG.z * 2.2, 3.0, 11.0));" +
+          " float ridges = floor(clamp(vG.z * 2.2, 3.0, 11.0));" +                                   // more furrows on thicker wood
           " float wob = sin(vG.y * 0.21) * 1.3 + sin(vG.y * 0.057 + 1.7) * 2.1;" +
           " float s = 0.5 + 0.5 * sin(vG.x * 6.2832 * ridges + wob);" +
-          " vec3 barkC = mix(vec3(0.11, 0.07, 0.04), vC * 0.22, 0.4) * (0.6 + 0.4 * s) * (0.9 + 0.1 * sin(vG.y * 2.3 + vG.x * 40.0));" +
-          " float vein = pow(1.0 - s, 12.0);" +
-          " float run = pow(0.5 + 0.5 * sin(vG.y * 0.07 - time * 1.5), 5.0);" +
+          " vec3 barkC = mix(vec3(0.11, 0.07, 0.04), vC * 0.22, 0.4) * (0.6 + 0.4 * s) * (0.9 + 0.1 * sin(vG.y * 2.3 + vG.x * 40.0));" +           // dark wood, a little of the section's colour
+          " float vein = pow(1.0 - s, 12.0);" +                                                        // light in the furrows
+          " float run = pow(0.5 + 0.5 * sin(vG.y * 0.07 - time * 1.5), 5.0);" +                       // and it runs outward, trunk to tips
           " vec3 c = barkC + vC * vein * (0.22 + 1.0 * mix(0.4, run, flow));" +
-          " c += mix(vec3(1.0, 0.8, 0.45), vC, 0.6) * pow(f, 3.5) * 0.3;" +
-          " float thin = 1.0 - smoothstep(0.2, 0.75, vG.z);" +
+          " c += mix(vec3(1.0, 0.8, 0.45), vC, 0.6) * pow(f, 3.5) * 0.3;" +                          // a lit edge
+          " float thin = 1.0 - smoothstep(0.2, 0.75, vG.z);" +                                        // twigs are all light
           " vec3 tw = vC * (0.5 + 0.7 * pow(f, 1.4)) * (0.8 + 0.5 * mix(0.45, run, flow));" +
-          " c = mix(c, tw, thin); c *= mix(1.0, 0.55, smoothstep(160.0, 520.0, dist));" +
-          " float a = mix(0.12, 1.0, smoothstep(6.0, 38.0, dist)) * mix(1.0, 0.75, thin);" +
-          " if (a < 0.999 && a < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;" +
+          " c = mix(c, tw, thin); c *= mix(1.0, 0.55, smoothstep(160.0, 520.0, dist));" +              // far wood sinks into the dark, so the crown reads as deep
+          " float a = mix(0.12, 1.0, smoothstep(6.0, 38.0, dist)) * mix(1.0, 0.75, thin);" +             // wood thins to glass as you reach it, so it never walls you in
+          " if (a < 0.999 && a < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;" +   // a fine screen-door, not blending, so near wood neither hides the leaves behind it nor mis-sorts
           " gl_FragColor = vec4(c, 1.0); }"
       }));
       limbs.add(wood);
@@ -363,22 +363,22 @@
 
       var yaw = 0, pitch = 0.32, tyaw = yaw, tpitch = pitch, vy = 0, vp = 0, idle = performance.now(), focusC = null, lastT = performance.now();
       var pos = new THREE.Vector3(0, 0, 0), tpos = pos.clone(), dir = new THREE.Vector3(), right = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), q1 = new THREE.Vector3(), keys = {};
-      var REACH = 300;
+      var REACH = 300;   // you can fly anywhere in the crown, a little past its outer lights, and down the trunk
       function clampP(p) { return Math.max(-1.5, Math.min(1.5, p)); }
       function bound(p) { var l = p.length(); if (l > REACH) { p.multiplyScalar(REACH / l); } if (p.y < -290) { p.y = -290; } return p; }
       function aim() {
         dir.set(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), -Math.cos(pitch) * Math.cos(yaw));
         cam.position.copy(pos); cam.lookAt(q1.copy(pos).add(dir));
       }
-      function face(from, to) {
+      function face(from, to) {   // the yaw and pitch that look from one point at another, the short way round
         var d = to.clone().sub(from), ty = Math.atan2(d.x, -d.z), tp = Math.atan2(d.y, Math.hypot(d.x, d.z));
         while (ty - yaw > Math.PI) { ty -= 2 * Math.PI; } while (ty - yaw < -Math.PI) { ty += 2 * Math.PI; }
         tyaw = ty; tpitch = clampP(tp);
       }
-      var tw = null;
+      var tw = null;   // a flight in progress: you travel there, eased in and out, with a gentle rise on long trips
       function flyTo(p, look) {
         tpos.copy(bound(p.clone())); face(tpos, look); idle = performance.now();
-        if (reduce) { tw = null; pos.copy(tpos); yaw = tyaw; pitch = tpitch; return; }
+        if (reduce) { tw = null; pos.copy(tpos); yaw = tyaw; pitch = tpitch; return; }   // reduced motion: you arrive at once
         var d = pos.distanceTo(tpos);
         tw = { p0: pos.clone(), p1: tpos.clone(), y0: yaw, y1: tyaw, q0: pitch, q1: tpitch, t0: performance.now(), dur: Math.max(900, Math.min(4200, 700 + d * 13)), lift: Math.min(22, d * 0.1) };
       }
@@ -390,14 +390,14 @@
         if (t >= 1) { pos.copy(tw.p1); tpos.copy(pos); tw = null; }
         idle = now;
       }
-      function turnTo(c) {
+      function turnTo(c) {   // fly into a section: stop just inside its lights, facing them
         var m = new THREE.Vector3(); c.leaves.forEach(function (x) { m.add(x.p3); }); m.divideScalar(Math.max(1, c.leaves.length));
-        var side = new THREE.Vector3(-m.z, 0, m.x).normalize().multiplyScalar(26);
-        focusC = c; flyTo(m.clone().multiplyScalar(0.55).add(new THREE.Vector3(0, 22, 0)).add(side), m);
+        var side = new THREE.Vector3(-m.z, 0, m.x).normalize().multiplyScalar(26);   // beside its limb, not behind it
+        focusC = c; flyTo(m.clone().multiplyScalar(0.55).add(new THREE.Vector3(0, 22, 0)).add(side), m);   // just inside its lights and a little above its limb
         Array.prototype.forEach.call(leg.querySelectorAll("button"), function (b) { b.className = b.getAttribute("data-c") === c.id ? "on" : ""; });
       }
       function home() { focusC = null; flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, Math.tan(0.32), -1)); Array.prototype.forEach.call(leg.querySelectorAll("button"), function (b) { b.className = ""; }); }
-      function toLight(L) {
+      function toLight(L) {   // a click on a far light flies you to it; a click on a light you are next to opens its card
         if (pos.distanceTo(L.p3) < 26) { if (opts.openLeaf) { opts.openLeaf(L, close); } return; }
         var back = L.p3.clone().sub(pos).normalize().multiplyScalar(-15); flyTo(L.p3.clone().add(back), L.p3);
       }
@@ -405,13 +405,13 @@
         on(b, "click", function () { var c = M.cById[b.getAttribute("data-c")]; if (c) { turnTo(c); } });
       });
       on(root.querySelector(".cn3d-home"), "click", home);
-      tags.forEach(function (t) { on(t.el, "click", function () { turnTo(t.c); }); });
+      tags.forEach(function (t) { on(t.el, "click", function () { turnTo(t.c); }); });   // a section name on the dome flies you into it
       function arrive() { if (tw) { pos.copy(tw.p1); yaw = tw.y1; pitch = tw.q1; tpos.copy(pos); tyaw = yaw; tpitch = pitch; tw = null; } }
 
       if (opts.startLeaf && opts.startLeaf.p3) { toLight(opts.startLeaf); arrive(); if (opts.startLeaf.c) { focusC = opts.startLeaf.c; } }
       else if (opts.startC && M.cById[opts.startC.id] === opts.startC && opts.startC.leaves.length) { turnTo(opts.startC); arrive(); }
       var drag = null, moved = false, mouse = null;
-      on(cv, "pointerdown", function (ev) { if (ev.button !== 0) { return; } stopFlight(); drag = { x: ev.clientX, y: ev.clientY }; moved = false; vy = vp = 0; cv.setPointerCapture(ev.pointerId); cv.classList.add("drag"); try { cv.focus({ preventScroll: true }); } catch (e) {  } });
+      on(cv, "pointerdown", function (ev) { if (ev.button !== 0) { return; } stopFlight(); drag = { x: ev.clientX, y: ev.clientY }; moved = false; vy = vp = 0; cv.setPointerCapture(ev.pointerId); cv.classList.add("drag"); try { cv.focus({ preventScroll: true }); } catch (e) { /* old browser */ } });
       on(cv, "pointermove", function (ev) {
         var rc = cv.getBoundingClientRect(); mouse = { x: ev.clientX - rc.left, y: ev.clientY - rc.top };
         if (drag) {
@@ -423,7 +423,7 @@
       on(cv, "pointerup", function (ev) {
         cv.classList.remove("drag"); var was = drag; drag = null; if (!was) { return; }
         if (!moved && hover) { toLight(hover); }
-        if (moved && !reduce) { tyaw += vy * 8; tpitch = clampP(tpitch + vp * 8); }
+        if (moved && !reduce) { tyaw += vy * 8; tpitch = clampP(tpitch + vp * 8); }   // a little glide after a flick
       });
       on(cv, "pointercancel", function () { cv.classList.remove("drag"); drag = null; moved = false; });
       on(cv, "pointerleave", function () { mouse = null; });
@@ -438,7 +438,7 @@
       });
       on(root, "keyup", function (ev) { keys[String(ev.key || "").toLowerCase()] = false; if (ev.key === "Shift") { keys.shift = false; } });
       on(window, "blur", function () { keys = {}; });
-      function steer(dt) {
+      function steer(dt) {   // held keys move you; the moving is yours, so it runs with reduced motion too
         var f = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), r = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), u = (keys.e || keys.pageup ? 1 : 0) - (keys.q || keys.pagedown ? 1 : 0);
         var ty = (keys.l ? 1 : 0) - (keys.j ? 1 : 0), tp = (keys.i ? 1 : 0) - (keys.k ? 1 : 0);
         if (ty || tp) { tyaw += ty * 1.6 * dt; tpitch = clampP(tpitch + tp * 1.2 * dt); yaw = tyaw; pitch = tpitch; }
@@ -451,7 +451,7 @@
       var near = [], NEAR = 7; for (var ni = 0; ni < NEAR; ni++) { var ne = document.createElement("div"); ne.className = "cn3d-near"; labs.appendChild(ne); near.push(ne); }
       var whereEl = root.querySelector(".cn3d-where"), whereC = null, cents = tags.map(function (t) { return { c: t.c, p: t.p.clone().divideScalar(0.9) }; });
       function whereAmI() {
-        if (!whereEl) { return; }
+        if (!whereEl) { return; }   // which section you are in, by its nearest centre; at the start point you are at the heart of the tree
         var best = null, bd = 1e12; if (pos.length() > 45) { cents.forEach(function (t) { var d = t.p.distanceToSquared(pos); if (d < bd) { bd = d; best = t.c; } }); }
         if (best === whereC && whereEl.textContent) { return; } whereC = best;
         whereEl.textContent = best ? "You are in " + best.name + " · " + best.leaves.length.toLocaleString("en-US") + " items here" : "You are at the heart of the tree";
@@ -464,7 +464,7 @@
         for (i = 0; i < n; i++) { L = M.leaves[i]; dd = L.p3.distanceToSquared(pos); if (dd > 55 * 55) { continue; } v.copy(L.p3).project(cam); if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95) { continue; } got.push([dd, L, v.x, v.y]); }
         got.sort(function (a, b) { return a[0] - b[0]; });
         var put = [], pickd = []; tags.forEach(function (t) { if (t.vis) { put.push([t.sx - 130, t.sy]); } });
-        for (i = 0; i < got.length && pickd.length < NEAR; i++) {
+        for (i = 0; i < got.length && pickd.length < NEAR; i++) {   // no two names on top of each other
           var gx = (got[i][2] + 1) / 2 * W, gy = (1 - got[i][3]) / 2 * H;
           if (got[i][1] === hover || put.some(function (q) { return Math.abs(q[1] - gy) < 18 && Math.abs(q[0] - gx) < 260; })) { continue; }
           put.push([gx, gy]); pickd.push(got[i]);
@@ -479,7 +479,7 @@
       function resize() { W = root.clientWidth; H = root.clientHeight; if (!W || !H) { return; } renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); U.scale.value = H * renderer.getPixelRatio() * 0.5; dirty = true; }
       on(window, "resize", resize);
       var mq = window.matchMedia && window.matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)");
-      if (mq && mq.addEventListener) { var mqf = function () { if (!mq.matches) { close(); } }; mq.addEventListener("change", mqf); cleanup.push(function () { mq.removeEventListener("change", mqf); }); }
+      if (mq && mq.addEventListener) { var mqf = function () { if (!mq.matches) { close(); } }; mq.addEventListener("change", mqf); cleanup.push(function () { mq.removeEventListener("change", mqf); }); }   // desktop only: a window made narrow goes back to the flat tree
 
 
       var hover = null, v = new THREE.Vector3(), lastPick = 0, pickKey = "", drawKey = "", dirty = true;
@@ -510,7 +510,7 @@
         raf = requestAnimationFrame(frame);
         if (document.hidden) { return; }
         var dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; steer(dt);
-        if (!reduce && !drag && now - idle > 7000 && pos.lengthSq() < 4) { tyaw += 0.0006; }
+        if (!reduce && !drag && now - idle > 7000 && pos.lengthSq() < 4) { tyaw += 0.0006; }   // a slow turn when nobody is moving, at the start point only
         if (tw) { flight(now); } else {
           var e = reduce ? 1 : 0.09;
           yaw += (tyaw - yaw) * e; pitch += (tpitch - pitch) * e; pos.lerp(tpos, reduce ? 1 : 0.07);
@@ -521,7 +521,7 @@
           lastPick = now; pickKey = pk; var h = pick(); if (h !== hover) { showTip(h); } else if (h && mouse) { tip.style.left = Math.min(W - 320, mouse.x + 16) + "px"; tip.style.top = Math.min(H - 110, mouse.y + 16) + "px"; }
         }
         var dk = view + "," + (hover ? hover.n && hover.n.id : "") + "," + (focusC ? focusC.id : "");
-        if (reduce && !dirty && dk === drawKey) { return; }
+        if (reduce && !dirty && dk === drawKey) { return; }   // reduced motion: nothing moves on its own, so draw only on a change
         drawKey = dk; dirty = false;
         tags.forEach(function (t) {
           sv.copy(t.p).project(cam); var vis = sv.z < 1 && sv.z > -1 && Math.abs(sv.x) < 1.1 && Math.abs(sv.y) < 1.1;
@@ -538,7 +538,7 @@
         refresh: function () { paint(); geo.attributes.color.needsUpdate = true; geo.attributes.size.needsUpdate = true; dirty = true; },
         dispose: function () {
           scene.traverse(function (o) { if (o.geometry) { o.geometry.dispose(); } if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m.map) { m.map.dispose(); } m.dispose(); }); } });
-          cloudTex.dispose(); try { renderer.forceContextLoss(); } catch (e) {  } renderer.dispose(); M.leaves.forEach(function (L) { delete L.p3; });
+          cloudTex.dispose(); try { renderer.forceContextLoss(); } catch (e) { /* lost already */ } renderer.dispose(); M.leaves.forEach(function (L) { delete L.p3; });
         },
         state: function () { return { yaw: yaw, pitch: pitch, pos: [pos.x, pos.y, pos.z], dist: pos.length(), wood: wv, lights: n, clouds: clouds.length, limbs: limbs.children.length, hover: hover && hover.n ? hover.n.id : null }; }
       };

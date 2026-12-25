@@ -1,0 +1,23 @@
+
+.w-app-packages .w-muted { color: var(--muted); }
+.w-app-packages .w-mono { font-family: var(--mono); font-size: 12px; }
+.w-app-packages .w-sub { font-weight: 600; margin: 10px 0 6px; color: var(--text); }
+.w-app-packages .w-note { color: var(--muted); font-size: 12px; margin: 6px 0; line-height: 1.4; }
+.w-app-packages .w-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: var(--grey); }
+.w-app-packages .w-green { background: var(--green); } .w-app-packages .w-amber { background: var(--amber); }
+.w-app-packages .w-red { background: var(--red); } .w-app-packages .w-grey { background: var(--grey); }
+.w-app-packages .w-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.w-app-packages .w-table th, .w-app-packages .w-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.w-app-packages .w-table th { color: var(--muted); font-weight: 500; }
+.w-app-packages .w-pill { display: inline-block; border-radius: 8px; padding: 1px 7px; font-size: 12px; border: 1px solid var(--line); }
+.w-app-packages .w-btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
+.w-app-packages .w-btn.arm { border-color: var(--amber); color: var(--amber); }
+.w-app-packages .w-btn:disabled { opacity: .45; cursor: default; }
+.w-app-packages input, .w-app-packages select, .w-app-packages textarea { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 7px; font: inherit; box-sizing: border-box; }
+.w-app-packages textarea { width: 100%; min-height: 70px; }
+.w-app-packages .w-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.w-app-packages .w-msg { color: var(--accent-2); margin-left: 6px; }
+.w-app-packages .w-err { color: var(--red); }
+.w-app-packages .w-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.w-app-packages .w-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.w-app-packages .w-big { font-size: 22px; font-weight: 600; }

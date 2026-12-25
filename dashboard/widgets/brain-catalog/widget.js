@@ -58,7 +58,7 @@
       var tot = c.total || 1, top = dv.slice().sort(function (x, y) { return y.total - x.total; }).slice(0, 3);
       return '<button type="button" class="bc-class" data-act="cls" data-v="' + esc(c.id) + '"><span class="id">' + esc(c.id) + '</span><span class="nm">' + esc(c.name) + "</span>" +
         '<span class="bar">' + ["fresh", "aging", "stale"].map(function (k) { return n[k] ? '<i style="width:' + (100 * n[k] / tot).toFixed(1) + "%;background:" + FR[k][0] + '"></i>' : ""; }).join("") + "</span>" +
-        '<span class="st"><b>' + c.total + "</b> items · " + dv.length + " divisions · " + built + " cards built</span>" +
+        '<span class="st"><b>' + c.total + "</b> items · " + dv.length + " divisions · " + built + " with a card face shown</span>" +
         '<span class="dv">' + top.map(function (v) { return esc(v.id + " " + v.name) + " (" + v.total + ")"; }).join("<br>") + "</span></button>";
     }).join("") + "</div>";
   }
@@ -155,7 +155,7 @@
     var rk = ["Needs a source", "Status open or blank", "Undated", "Older than 60 days"].filter(function (k) { return rc[k].length; });
     var rcg = tdGroup("Re-check queue", nf(rcN), rk.map(function (k) { return tdRow("td-rck", k, k, "", nf(rc[k].length) + " notes"); }), "td-rc", rk.length);
     var paths = D.paths ? arr(D.paths) : [];
-    var lp = paths.length ? tdGroup("Learning paths", paths.length, paths.map(function (p, k) { return tdRow("td-path", String(k), p.name, "", arr(p.steps).length + " cards"); }), "td-paths", paths.length) :
+    var lp = paths.length ? tdGroup("Learning paths", paths.length, paths.map(function (p, k) { return tdRow("td-path", String(k), p.name, "", arr(p.steps).length + " cards"); }), "td-paths", paths.length) :   // View all past three
       '<div class="bc-td-g"><div class="bc-td-h"><span>Learning paths</span><b>0</b></div><span class="bc-td-q">None yet.</span></div>';
     return h + '<div class="bc-td-grid">' + att0 + pipe + rcg + lp + '</div><div class="bc-td-foot">From the Brain\'s daily read, last ' + esc(T.window_h || 24) + " hours" + (T.written_at ? ", updated " + esc(etTime(T.written_at)) : "") + ". Times are Eastern.</div></div>";
   }
@@ -195,7 +195,7 @@
     if (a === "td-path") { var p = arr(D.paths)[+v]; return p ? { kind: "Learning path", title: p.name, text: [["About", p.desc || ""]], lists: [["Steps", arr(p.steps).map(function (id, k) { var x = find(id); return (k + 1) + ". " + (x ? ((x.card && x.card.title) || x.title) : id); })]] } : null; }
     return null;
   }
-  function ring() {
+  function ring() {   // 1.14.0 (Owner 12:51 ET "This should be multi collored"): class colors; freshness is the thin outer band
     var cl = arr(D.classes), sum = 0; cl.forEach(function (c) { sum += Math.max(c.total, 2); });
     var acc = 0, stops = [], fstops = [], labels = "", prevM = -99, flip = false;
     cl.forEach(function (c, i) {
@@ -300,7 +300,7 @@
     var host = EL.querySelector(".bc-treehost"); if (!host) { return; }
     var a = G.act; if (!a || a.state !== "ok") { G.state = "nodata"; } else { var ag = (Date.now() - new Date(a.written_at).getTime()) / 1000; G.state = isNaN(ag) || ag > 900 ? "stale" : "live"; }
     G.kn = G.knw;
-    if (G.tree) { try { G.tree.destroy(); } catch (e) {  } G.tree = null; }
+    if (G.tree) { try { G.tree.destroy(); } catch (e) { /* gone */ } G.tree = null; }
     var need = window.ConucoBrainTree ? Promise.resolve() : loadOnce("link", "href", "/widgets/brain-board/widget.css").then(function () { return loadOnce("script", "src", "/widgets/brain-board/tree.js"); });
     need.then(function () {
       var TR = window.ConucoBrainTree; if (!TR) { throw new Error("tree engine missing"); }
@@ -318,7 +318,7 @@
     var tip = EL.querySelector(".bc-nuctip"), cx = cv.getContext("2d"), M = nucModel(), N = M.nodes, E = M.edges;
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var mono = (getComputedStyle(EL).getPropertyValue("--mono") || "").trim() || "ui-monospace, monospace";
-    if (NUC.raf && typeof cancelAnimationFrame === "function") { cancelAnimationFrame(NUC.raf); NUC.raf = 0; }
+    if (NUC.raf && typeof cancelAnimationFrame === "function") { cancelAnimationFrame(NUC.raf); NUC.raf = 0; }   // end the previous loop now
     var W = 0, H = 0, dpr = 1, P = null, hover = -1, t = 0, me = {}; NUC.run = me;
     function size() {
       var nw = Math.round(cv.clientWidth || 0), nh = Math.round(cv.clientHeight || 0); if (!nw || !nh) { return false; }
@@ -428,9 +428,9 @@
     return h;
   }
   function browse() {
-    if (S.view !== "shelves") { S.view = "shelves"; }
+    if (S.view !== "shelves") { S.view = "shelves"; }   // 1.4.1: the Tree, Ring and Nucleus views are retired; the Brain tree lives on the Brain board
     var v = S.view === "tree" ? treeView() : S.view === "nucleus" ? nucleus() : S.view === "shelves" ? shelves() : ring();
-    return '<div class="bc-top"><div class="bc-views" role="group" aria-label="Choose a view">' +  "" +
+    return '<div class="bc-top"><div class="bc-views" role="group" aria-label="Choose a view">' + /* 1.4.1: one Brain tree per page, the one on the Brain board; Browse is Shelves only */ "" +
       '</div><div class="bc-legend">' + ["fresh", "aging", "stale"].map(function (k) { return '<span><i class="bc-sw" style="background:' + FR[k][0] + '"></i>' + FR[k][2] + "</span>"; }).join("") + "</div></div>" +
       '<div class="bc-cols"><div class="bc-main">' + v + '</div><aside class="bc-side" aria-label="Selected class and division">' + side() + "</aside></div>";
   }
@@ -460,10 +460,10 @@
     if (!EL) { return; }
     var body = S.tab === "today" ? today() : S.tab === "browse" ? browse() : catalog();
     EL.innerHTML = '<div class="bc-top"><div class="bc-tabs" role="tablist">' + btn("bc-btn", "tab", "catalog", S.tab === "catalog", "Catalog") + btn("bc-btn", "tab", "today", S.tab === "today", "Today") + btn("bc-btn", "tab", "browse", S.tab === "browse", "Browse") +
-      '</div><div class="bc-stats"><span><b>' + arr(D.items).length + "</b> items</span><span><b>" + arr(D.classes).length + "</b> classes</span><span><b>" + D._built + "</b> cards built</span><span>index " + esc((D.generation || "").slice(0, 15)) + "</span></div></div>" +
+      '</div><div class="bc-stats"><span><b>' + arr(D.items).length + "</b> items</span><span><b>" + arr(D.classes).length + "</b> classes</span><span><b>" + D._built + "</b> with a card face shown</span><span>index " + esc((D.generation || "").slice(0, 15)) + "</span></div></div>" +
       body + cardPanel();
     if (S.tab === "browse" && S.view === "nucleus") { startNucleus(); }
-    if (S.tab === "browse" && S.view === "tree") { startTree(); } else if (G.tree) { try { G.tree.destroy(); } catch (e) {  } G.tree = null; }
+    if (S.tab === "browse" && S.view === "tree") { startTree(); } else if (G.tree) { try { G.tree.destroy(); } catch (e) { /* gone */ } G.tree = null; }
   }
 
   ConucoWidgets.register("brain-catalog", {
@@ -471,8 +471,8 @@
       var d = data && data.brain_index; CTX = ctx;
       G.act = data && data.brain_activity; G.knw = data && data.knowledge; G.today = data && data.brain_today;
       if (data && data.brain_graph && data.brain_graph.ok) { if (!G.bg || G.bg.generation !== data.brain_graph.generation) { G.bg = data.brain_graph; G.cyPos = null; } }
-      if (G.cy && G.cyGlow) { try { G.cyGlow(); } catch (e) {  } }
-      if (G.tree) { try { G.tree.update(); } catch (e) {  } }
+      if (G.cy && G.cyGlow) { try { G.cyGlow(); } catch (e) { /* graph gone */ } }
+      if (G.tree) { try { G.tree.update(); } catch (e) { /* tree gone */ } }
       if (!d || !d.ok) { el.innerHTML = '<div class="w-empty">Brain catalog not available yet' + (d && d.error ? ": " + esc(d.error) : "") + ".</div>"; return; }
 
 
@@ -483,8 +483,8 @@
 
       var pg = (ctx && ctx.page) || "brain";
       if (S.tab === "index") { S.tab = "catalog"; }
-      if (S.page !== pg) {
-        S.page = pg; S.tab = "browse"; S.view = "shelves"; S.card = null;
+      if (S.page !== pg) {   // page switch: every filter and selection starts clean (review fix: no state bleed between pages)
+        S.page = pg; S.tab = "browse"; S.view = "shelves"; S.card = null;   // 1.4.0: opens on Shelves; the Tree view is one click away   // 1.17.1: Home opens on the live Nucleus graph
         S.q = ""; S.cls = "all"; S.bcls = null; S.div = null; S.limit = 120; S.ix = { q: "", cls: "all", kind: "all", st: "all" };
       }
       el.onclick = function (ev) {
@@ -512,10 +512,10 @@
         var x = EL.querySelector(".bc-res"); if (x) { x.innerHTML = catalogResults(); }
       };
       el.onkeydown = function (ev) {
-        if (ev && (ev.key === "Enter" || ev.key === " ") && ev.target && ev.target.getAttribute && ev.target.getAttribute("role") === "button" && ev.target.click) { ev.preventDefault(); ev.target.click(); return; }
+        if (ev && (ev.key === "Enter" || ev.key === " ") && ev.target && ev.target.getAttribute && ev.target.getAttribute("role") === "button" && ev.target.click) { ev.preventDefault(); ev.target.click(); return; }   // 1.5.0: Today rows open from the keyboard
         if (ev && ev.key === "Escape" && S.card) { S.card = null; paint(); } };
       var a = typeof document !== "undefined" ? document.activeElement : null;
-      if (a && el.contains && el.contains(a) && (a.tagName === "INPUT" || a.tagName === "SELECT")) { return; }
+      if (a && el.contains && el.contains(a) && (a.tagName === "INPUT" || a.tagName === "SELECT")) { return; }   // do not repaint under someone typing
       paint();
     }
   });

@@ -11,7 +11,7 @@ You need Linux or macOS, Python 3.9 or newer, and about 50 MB of disk. Windows i
 - About 50 MB of disk.
 
 ## CHECK THE PACKAGE
-`SHA256SUMS.txt` lists every file. When the package comes with `SHA256SUMS.sig.txt` and `allowed_signers.txt`, `run-tester.sh` also checks the release signature with `ssh-keygen` (OpenSSH 8.1 or newer) and refuses a package whose signature does not match. To check it by hand:
+`SHA256SUMS.txt` lists every other file. The sums show a damaged or changed copy, not who made it. This release carries no signature. When the package comes with `SHA256SUMS.sig.txt` and `allowed_signers.txt`, `run-tester.sh` also checks the release signature with `ssh-keygen` (OpenSSH 8.1 or newer) and refuses a package whose signature does not match or can't be checked. To check it by hand:
 
 ```
 ssh-keygen -Y verify -f allowed_signers.txt -I release-signer -n dashboard-release -s SHA256SUMS.sig.txt < SHA256SUMS.txt
@@ -33,7 +33,7 @@ The dashboard runs in your terminal. Press Ctrl+C to stop it. `bash run-tester.s
 - **Settings:** Users and sign-in (one admin), Models (a local model or any compatible endpoint), Agents (on or off, what each may do), Connectors (a local program or a URL), Schedules, Guardrails, the Kill switch, Branding, Customer intake, Backups and updates, and Report a bug.
 
 ## YOUR AGENTS
-Everything lives in one folder, `~/.conuco` (set `CONUCO_HOME` to move it). An agent is a folder under `~/.conuco/agents/`. There are two kinds:
+Everything lives in one folder, `~/.conuco` (set `CONUCO_HOME` to an absolute path to move all of it; the pages still call it `~/.conuco`). Single parts can live elsewhere: `CONUCO_ACCOUNTS`, `CONUCO_APPS`, `CONUCO_MOBILE_HOME`, `CONUCO_BRAIN_SHARE`, `CONUCO_DB_SHARE`, `CONUCO_ERROR_LOG` and `CONUCO_REQUEST_LOG` (the start script sets the last two). An agent is a folder under `~/.conuco/agents/`. There are two kinds:
 - **Managed agents** have an `agent.json` that says how the dashboard runs them (the sample `hello` is one). They follow the guardrails in `~/.conuco/guardrails.json`. Format: `docs/AGENT-CONTRACT.md`.
 - **Self-run agents** run on their own schedule and only publish their runs, questions, activity and lessons as small JSON files the dashboard reads. They follow the guardrails in `~/.conuco/core/guardrails.json`. Format: `docs/AGENT-DATA-CONTRACT.md` (version 1).
 The installer adds one sample agent, `hello`, and leaves it turned off. Turn it on under **Settings, Agents**, then press **Run now** on **Workbench, Runs**. It asks one question on the Approval queue and proposes one lesson. Copy `examples/agents/hello` to start your own.
@@ -42,7 +42,7 @@ The installer adds one sample agent, `hello`, and leaves it turned off. Turn it 
 Settings never stores a key. Where a model or connector needs one, you give the name of an environment variable (like `MODEL_API_KEY`) and set the variable in the terminal where you start the dashboard.
 
 ## WHAT LEAVES THIS MACHINE
-The dashboard sends no usage data. Only features you turn on reach the internet: a remote model gets the prompts you send it, and stock quotes (off unless you start the dashboard with `CONUCO_QUOTES=1`) send stock symbols to a public quote service. An HTTP connector you add in Settings contacts its address when you click Test and when a widget uses it.
+The dashboard sends no usage data. Once a day it reads one small public file, `releases/latest.json` in the Conuco repository, to tell you when a newer version is out. The request carries nothing about your install; like any download, it shows GitHub your internet address, and starting the dashboard with `CONUCO_LATEST_URL=` (empty) turns it off. Everything else that reaches the internet is something you turn on: a remote model gets the prompts you send it, and stock quotes (off unless you start the dashboard with `CONUCO_QUOTES=1`) send stock symbols to a public quote service. An HTTP connector you add in Settings contacts its address when you click Test and when a widget uses it.
 
 ## KEEP IT ON THIS MACHINE
 Run it as it ships: it accepts connections only from this machine (127.0.0.1) and asks for the admin sign-in. Do not set `CONUCO_BIND`, turn sign-in off, or open it to other machines on your local network; the dashboard is built for one person on their own computer, not for a shared network.

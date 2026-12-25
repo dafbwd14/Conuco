@@ -11,6 +11,7 @@ pass
 
 
 
+
 import argparse
 import json
 import os
@@ -61,7 +62,13 @@ def check(folder, core_version=None):
     try:
         m = load_manifest(folder)
     except (ValueError, OSError) as error:
-        return {"id": os.path.basename(folder.rstrip("/")), "ok": False, "errors": [str(error)], "warnings": [], "manifest": None}
+        return {
+            "id": os.path.basename(folder.rstrip("/")),
+            "ok": False,
+            "errors": [str(error)],
+            "warnings": [],
+            "manifest": None,
+        }
     spec = m.get("spec")
     if spec not in SUPPORTED_SPECS:
         errors.append("spec %r is not supported (supported: %s)" % (spec, ", ".join(sorted(SUPPORTED_SPECS))))
@@ -140,7 +147,9 @@ def check(folder, core_version=None):
     if not isinstance(q, dict) or not q.get("maps_to"):
         errors.append("qualification.maps_to is required (it feeds the command view counts)")
     elif q.get("validity_days") is None:
-        warnings.append("qualification.validity_days is not set; the command view cannot count requal or delinquent for it")
+        warnings.append(
+            "qualification.validity_days is not set; the command view cannot count requal or delinquent for it"
+        )
     elif not isinstance(q.get("validity_days"), int) or q["validity_days"] <= 0:
         errors.append("qualification.validity_days must be a positive whole number of days")
     return {"id": m.get("id"), "ok": not errors, "errors": errors, "warnings": warnings, "manifest": m}
@@ -149,7 +158,9 @@ def check(folder, core_version=None):
 def scan(root, core_version=None):
     out = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in ("node_modules", "__pycache__", ".venv")]
+        dirnames[:] = [
+            d for d in dirnames if not d.startswith(".") and d not in ("node_modules", "__pycache__", ".venv")
+        ]
         if "manifest.json" in filenames:
             try:
                 spec = load_manifest(dirpath).get("spec")
@@ -166,12 +177,27 @@ def scan(root, core_version=None):
 
 
 def _sample(folder, **over):
-    m = {"spec": "conuco-content/1", "name": "Sample lab", "id": "sample-lab", "version": "0.1.0", "type": "course+lab",
-         "owner": "customer", "min_core_version": "1.0.0", "content": {"openedx": None, "files": ["lessons/a.md"]},
-         "labs": [{"id": "linux-host", "images": ["ubuntu:24.04"], "resources": {"cpu": 1, "memory": "1 GB", "time_limit_minutes": 120},
-                   "network": {"layout": "single host"}, "grading": [{"id": "g1", "check": "file exists"}],
-                   "reset": "destroy and recreate from the image"}],
-         "qualification": {"maps_to": "sample", "validity_days": 365}}
+    m = {
+        "spec": "conuco-content/1",
+        "name": "Sample lab",
+        "id": "sample-lab",
+        "version": "0.1.0",
+        "type": "course+lab",
+        "owner": "customer",
+        "min_core_version": "1.0.0",
+        "content": {"openedx": None, "files": ["lessons/a.md"]},
+        "labs": [
+            {
+                "id": "linux-host",
+                "images": ["ubuntu:24.04"],
+                "resources": {"cpu": 1, "memory": "1 GB", "time_limit_minutes": 120},
+                "network": {"layout": "single host"},
+                "grading": [{"id": "g1", "check": "file exists"}],
+                "reset": "destroy and recreate from the image",
+            }
+        ],
+        "qualification": {"maps_to": "sample", "validity_days": 365},
+    }
     m.update(over)
     os.makedirs(os.path.join(folder, "lessons"), exist_ok=True)
     with open(os.path.join(folder, "lessons", "a.md"), "w") as f:
@@ -191,24 +217,44 @@ def self_test():
     try:
         good = _sample(os.path.join(tmp, "good"))
         r = check(good, "1.0.0")
-        ck("p01 a complete package passes", r["ok"] and r["warnings"] == ["no Open edX importable content yet (content.openedx is null)"])
+        ck(
+            "p01 a complete package passes",
+            r["ok"] and r["warnings"] == ["no Open edX importable content yet (content.openedx is null)"],
+        )
         ck("p02 a package needing a newer core is refused", not check(good, "0.9.0")["ok"])
         bad = _sample(os.path.join(tmp, "bad"), content={"openedx": None, "files": ["../../etc/passwd"]})
         ck("p03 a content path outside the package is refused", not check(bad)["ok"])
         nolab = _sample(os.path.join(tmp, "nolab"), labs=[])
         ck("p04 a lab package with no lab is refused", not check(nolab)["ok"])
-        res = _sample(os.path.join(tmp, "res"), labs=[{"id": "x", "images": ["frr"], "resources": {"cpu": 0, "memory": "lots"},
-                                                        "network": {}, "grading": [], "reset": ""}])
+        res = _sample(
+            os.path.join(tmp, "res"),
+            labs=[
+                {
+                    "id": "x",
+                    "images": ["frr"],
+                    "resources": {"cpu": 0, "memory": "lots"},
+                    "network": {},
+                    "grading": [],
+                    "reset": "",
+                }
+            ],
+        )
         rr = check(res)
         ck("p05 lab resources, network, grading and reset are all checked", not rr["ok"] and len(rr["errors"]) >= 5)
         ck("p06 an unpinned image is a warning", any("no tag" in w for w in rr["warnings"]))
         oldspec = _sample(os.path.join(tmp, "old"), spec="conuco-content/0")
         ck("p07 an unsupported spec version is refused", not check(oldspec)["ok"])
         noq = _sample(os.path.join(tmp, "noq"), qualification={"maps_to": "x", "validity_days": None})
-        ck("p08 a missing validity period is a warning, not an error", check(noq)["ok"] and any("validity_days" in w for w in check(noq)["warnings"]))
+        ck(
+            "p08 a missing validity period is a warning, not an error",
+            check(noq)["ok"] and any("validity_days" in w for w in check(noq)["warnings"]),
+        )
         dup = _sample(os.path.join(tmp, "dup"))
         s = scan(tmp, "1.0.0")
-        ck("p09 scan finds every package and flags a duplicate id", len(s) == 7 and not [x for x in s if x["path"] == "dup"][0]["ok"])
+        ck(
+            "p09 scan finds every package and flags a duplicate id",
+            len(s) == 7 and not [x for x in s if x["path"] == "dup"][0]["ok"],
+        )
         ck("p10 a folder without a manifest is refused", not check(os.path.join(tmp, "good", "lessons"))["ok"])
         del dup
     finally:

@@ -47,7 +47,7 @@
       if (lane === LANES.done) {
         var d1 = rows.filter(function (c) { var a = age(c, now); return a != null && a <= 1; }), d7 = rows.filter(function (c) { var a = age(c, now); return a != null && a <= 7; });
         var fails = rows.filter(function (c) { return low(c["Verification result"]) === "fail"; });
-        h = '<div class="sm-tiles">' + tile(d1.length, "closed today", "green", cardsSpec("Closed in the last 24 hours", d1)) + tile(d7.length, "closed this week", "green", cardsSpec("Closed in the last 7 days", d7)) +
+        h = '<div class="sm-tiles">' + tile(d1.length, "closed in 24 h", "green", cardsSpec("Closed in the last 24 hours", d1)) + tile(d7.length, "closed this week", "green", cardsSpec("Closed in the last 7 days", d7)) +
           tile(rows.length, "closed in 30 days", "blue", all) + tile(fails.length, "closed with a FAIL", "amber", cardsSpec("Closed with verification FAIL", fails)) + "</div>";
         var days = [];
         for (var i = 13; i >= 0; i--) { days.push(rows.filter(function (c) { var a = age(c, now); return a != null && a > i && a <= i + 1; }).length); }
