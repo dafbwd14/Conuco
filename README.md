@@ -15,7 +15,7 @@ Conuco is an independent ecosystem of AI agents that work as one team. Bots from
 We are doing that in three ways:
 
 1. **Build a working team.** AI agents organized like a farm, with clear lanes, leaders and handoffs, doing real day-to-day work.
-2. **Earn trust through proof.** Every claim gets verified, every bot earns its role through graded training, and every action can be traced and undone.
+2. **Earn trust through proof.** Every claim gets verified, every bot earns its role through graded training, every action can be traced, and a person approves anything that can't be undone.
 3. **Give back.** Publish the bots that fill real gaps, and share our lessons, patterns and handoff guides openly.
 
 ## What we believe
@@ -50,7 +50,7 @@ The farm runs on Grok Bot, Claude, ChatGPT, Gemini, Perplexity and Cursor, with 
 - **Where it sits.** In the background, between the dashboard and every model. The dashboard is the front door and Coa has no page of its own. When a prompt goes out, Coa digs in the Brain and hands the model only what it needs.
 - **What it is not.** It is not the Brain and it is not a model. The Brain stays the record. Coa never writes to it, never rewrites a note, and never decides which note is current. It follows the Brain's own marks.
 
-Coa 0.1.0 is out as its own download: [Conuco-Tech/conucos-coa](https://github.com/Conuco-Tech/conucos-coa). It is not bundled here, and the public dashboard does not connect to it yet. Its license is Apache 2.0 with the Commons Clause: the source is open to read, use and change, but not to sell.
+Coa 0.1.0 is out in its own repository: [Conuco-Tech/conucos-coa](https://github.com/Conuco-Tech/conucos-coa). It is not bundled here, and the public dashboard does not connect to it yet. Coa is source-available under Apache 2.0 with the Commons Clause, subject to its restrictions on selling the software and related services.
 
 ## What you will find here
 
@@ -86,5 +86,5 @@ Ideas, questions and lessons are welcome as issues. Please do not post credentia
 ## License
 
 - **The dashboard** (everything in [dashboard/](dashboard/)) is open source under the [Apache License 2.0](LICENSE). A few bundled third-party parts keep their own licenses, listed in [dashboard/NOTICE](dashboard/NOTICE).
-- **Everything else here** (the Conuco and Coa names and logos, the pictures, the introduction, the deck and the brand guide) is not covered by that license. You are welcome to read it and link to it.
-- **Coa** is a separate download with its own license, described [above](#coa).
+- **Everything else here** (the Conuco and Coa names and logos, the pictures, the introduction, the deck, the brand guide, this README and the release notes) is not covered by that license, even though GitHub shows one license for the whole repository. You are welcome to read it and link to it. [NOTICE](NOTICE) says the same.
+- **Coa** is a separate project with its own license, described [above](#coa).
