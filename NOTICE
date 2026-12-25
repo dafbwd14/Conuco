@@ -1,0 +1,11 @@
+Conuco
+Copyright 2026 Conuco
+
+The Apache License, Version 2.0 (see LICENSE) applies to the Conuco Dashboard:
+the files in dashboard/. Third-party parts of the dashboard keep their own
+licenses, listed in dashboard/NOTICE.
+
+It does not apply to the other files in this repository: the Conuco and Coa
+names and logos, the pictures (*.webp and brand/), the introduction
+(index.html), the PDF deck, the brand guide, README.md and releases/.
+No license is granted for those files.
